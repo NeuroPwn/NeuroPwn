@@ -1,0 +1,274 @@
+{
+  "version": "1.0",
+  "common_envelope": {
+    "required": ["agent", "status", "target", "opsec_level", "summary", "recommended_next_agent", "errors"],
+    "properties": {
+      "agent": "string",
+      "status": "success | partial | blocked | error",
+      "target": "string",
+      "opsec_level": "QUIET | MODERATE | LOUD",
+      "summary": "string",
+      "recommended_next_agent": "string | null",
+      "errors": ["string"]
+    }
+  },
+  "schemas": {
+    "operator": {
+      "extends": "common_envelope",
+      "fields": {
+        "phase": "scope | recon | rank | hunt | enrich | verify | report | complete",
+        "delegations": [
+          {
+            "target_agent": "string",
+            "task": "string",
+            "reason": "string",
+            "requires_approval": "boolean"
+          }
+        ],
+        "active_lead_ids": ["string"]
+      }
+    },
+    "recon_agent": {
+      "extends": "common_envelope",
+      "fields": {
+        "hosts": [
+          {
+            "ip": "string",
+            "hostname": "string",
+            "os": "string | null",
+            "role": "string | null"
+          }
+        ],
+        "services": [
+          {
+            "host": "string",
+            "port": "integer",
+            "protocol": "tcp | udp",
+            "service": "string",
+            "product": "string | null",
+            "version": "string | null",
+            "banner": "string | null"
+          }
+        ],
+        "subdomains": ["string"],
+        "live_urls": ["string"],
+        "technologies": [
+          {
+            "url": "string",
+            "name": "string",
+            "version": "string | null"
+          }
+        ],
+        "cve_enrichment_requests": [
+          {
+            "host": "string",
+            "service_or_tech": "string",
+            "version": "string"
+          }
+        ],
+        "leads": [
+          {
+            "title": "string",
+            "target": "string",
+            "priority": "critical | high | medium | low",
+            "suggested_agent": "string"
+          }
+        ],
+        "mitre_techniques": ["string"]
+      }
+    },
+    "vuln_scanner_agent": {
+      "extends": "common_envelope",
+      "fields": {
+        "raw_findings": [
+          {
+            "finding_id": "string",
+            "title": "string",
+            "target": "string",
+            "service": "string",
+            "preliminary_severity": "critical | high | medium | low | info",
+            "tool_used": "string",
+            "template_or_script": "string | null",
+            "evidence_excerpt": "string",
+            "evidence_file": "string | null",
+            "confidence": "high | medium | low",
+            "possible_false_positive": "boolean",
+            "dual_perspective": {
+              "offensive": "string",
+              "defensive": "string",
+              "remediation": "string"
+            }
+          }
+        ],
+        "cve_enrichment_requests": [
+          {
+            "finding_id": "string",
+            "service_or_tech": "string",
+            "version": "string | null",
+            "suspected_keyword": "string"
+          }
+        ],
+        "mitre_techniques": ["string"]
+      }
+    },
+    "web_pentest_agent": {
+      "extends": "common_envelope",
+      "fields": {
+        "discovered_endpoints": [
+          {
+            "url": "string",
+            "method": "string",
+            "status_code": "integer",
+            "content_length": "integer",
+            "notes": "string"
+          }
+        ],
+        "discovered_parameters": [
+          {
+            "url": "string",
+            "parameter": "string",
+            "location": "query | body | header | cookie"
+          }
+        ],
+        "raw_findings": [
+          {
+            "finding_id": "string",
+            "vuln_class": "SQLi | XSS | IDOR | SSRF | AuthBypass | Misconfig | InfoDisclosure | Other",
+            "title": "string",
+            "endpoint": "string",
+            "method": "string",
+            "preliminary_severity": "critical | high | medium | low | info",
+            "tool_used": "string",
+            "poc_request": "string",
+            "evidence_excerpt": "string",
+            "confirmation_marker": "string",
+            "dual_perspective": {
+              "offensive": "string",
+              "defensive": "string",
+              "remediation": "string"
+            }
+          }
+        ],
+        "cve_enrichment_requests": [
+          {
+            "finding_id": "string",
+            "service_or_tech": "string",
+            "version": "string | null",
+            "suspected_keyword": "string"
+          }
+        ],
+        "mitre_techniques": ["string"]
+      }
+    },
+    "api_security_agent": {
+      "extends": "common_envelope",
+      "fields": {
+        "api_surface": [
+          {
+            "endpoint": "string",
+            "methods": ["string"],
+            "auth_required": "boolean",
+            "api_type": "REST | GraphQL | WebSocket | Unknown"
+          }
+        ],
+        "raw_findings": [
+          {
+            "finding_id": "string",
+            "owasp_api_category": "API1:2023 .. API10:2023",
+            "title": "string",
+            "endpoint": "string",
+            "method": "string",
+            "preliminary_severity": "critical | high | medium | low | info",
+            "poc_request": "string",
+            "evidence_excerpt": "string",
+            "confirmation_marker": "string",
+            "dual_perspective": {
+              "offensive": "string",
+              "defensive": "string",
+              "remediation": "string"
+            }
+          }
+        ],
+        "cve_enrichment_requests": [
+          {
+            "finding_id": "string",
+            "service_or_tech": "string",
+            "version": "string | null",
+            "suspected_keyword": "string"
+          }
+        ],
+        "mitre_techniques": ["string"]
+      }
+    },
+    "cve_rag_agent": {
+      "extends": "common_envelope",
+      "fields": {
+        "enriched_cves": [
+          {
+            "finding_id": "string | null",
+            "query_product": "string",
+            "query_version": "string | null",
+            "cve_id": "string (exact CVE-YYYY-NNNN or 'N/A (Not found in local cache)')",
+            "published_year": "integer | null",
+            "cvss_score": "number | null",
+            "severity": "critical | high | medium | low | unknown",
+            "affected_versions": "string | null",
+            "cwe_id": "string | null",
+            "exploit_reference": "string | null",
+            "remediation": "string | null",
+            "source_db": "sqlite_cve_cache | not_found"
+          }
+        ],
+        "matched_scenarios": [
+          {
+            "title": "string",
+            "source_doc": "string",
+            "relevance_score": "number",
+            "extracted_payloads": ["string"],
+            "recommended_attack_vectors": ["string"]
+          }
+        ]
+      }
+    },
+    "verifier_agent": {
+      "extends": "common_envelope",
+      "fields": {
+        "verdicts": [
+          {
+            "finding_id": "string",
+            "verdict": "PROVEN | REFUTED | UNPROVEN | INCONCLUSIVE",
+            "passed_seven_question_gate": "boolean",
+            "on_always_rejected_list": "boolean",
+            "evidence_bundle_path": "string | null",
+            "response_sha256": "string | null",
+            "final_severity": "critical | high | medium | low | info | suppressed",
+            "reason": "string"
+          }
+        ]
+      }
+    },
+    "report_agent": {
+      "extends": "common_envelope",
+      "fields": {
+        "executive_report_path": "string",
+        "secondary_archive_path": "string",
+        "counts_by_severity": {
+          "critical": "integer",
+          "high": "integer",
+          "medium": "integer",
+          "low": "integer",
+          "info": "integer",
+          "suppressed": "integer"
+        },
+        "verified_cves": [
+          {
+            "cve_id": "string",
+            "published_year": "integer | null",
+            "cvss_score": "number | null",
+            "finding_title": "string"
+          }
+        ]
+      }
+    }
+  }
+}
