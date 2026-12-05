@@ -1,0 +1,117 @@
+{
+  "version": "1.0",
+  "note": "These 4 tools are NOT part of NeuroPwn-MCP (the external pentest-tool service). They are internal to NeuroPwn/core and NeuroPwn/memory, owned by this team. Field vocabulary (lead statuses, verdicts) is taken verbatim from agents/operator.md and agents/verifier_agent.md — do not invent new status values without updating both the agent prose and this file together.",
+  "tools": {
+    "delegate_to_agent": {
+      "owner": "core/orchestrator.py",
+      "callable_by": ["operator"],
+      "description": "Hand one task to a named sub-agent and receive its full output envelope back.",
+      "request": {
+        "required": ["agent_name", "task", "context"],
+        "properties": {
+          "agent_name": "recon_agent | vuln_scanner_agent | web_pentest_agent | api_security_agent | cve_rag_agent | verifier_agent | report_agent",
+          "task": "string — natural-language instruction for the sub-agent",
+          "context": {
+            "target": "string",
+            "scope": "object — the same scope.json-derived context the Operator itself received",
+            "lead_ids": ["string — relevant active_lead_ids this task concerns, if any"],
+            "approve": "boolean | omitted — true only if the user/Operator has pre-authorized a LOUD action for this task (see CONTRACTS.md section 4)"
+          }
+        }
+      },
+      "response": {
+        "note": "Pass-through of the delegated agent's own output_schemas.json envelope — this tool does not define its own response shape.",
+        "required": ["agent", "status", "target", "opsec_level", "summary", "recommended_next_agent", "errors"]
+      }
+    },
+
+    "get_leads": {
+      "owner": "memory/lead_board.py",
+      "callable_by": ["operator", "recon_agent", "vuln_scanner_agent", "web_pentest_agent"],
+      "description": "Fetch currently tracked leads for a target so agents never lose or duplicate in-progress work.",
+      "request": {
+        "required": ["target"],
+        "properties": {
+          "target": "string",
+          "status_filter": "open | investigating | killed | reported | null — omit to return all statuses",
+          "max_results": "integer, default 20"
+        }
+      },
+      "response": {
+        "required": ["status", "leads"],
+        "properties": {
+          "status": "success | error",
+          "leads": [
+            {
+              "lead_id": "string",
+              "target": "string",
+              "source_agent": "string — agent that first raised this lead",
+              "status": "open | investigating | killed | reported",
+              "summary": "string",
+              "created_at": "string (ISO 8601)",
+              "updated_at": "string (ISO 8601)"
+            }
+          ],
+          "errors": ["string"]
+        }
+      }
+    },
+
+    "update_lead_status": {
+      "owner": "memory/lead_board.py",
+      "callable_by": ["operator", "verifier_agent"],
+      "description": "Transition a lead's status. Status vocabulary is fixed to the 4 values already used in agents/operator.md and agents/verifier_agent.md — do not introduce 'verified'/'rejected' or similar synonyms.",
+      "request": {
+        "required": ["lead_id", "new_status"],
+        "properties": {
+          "lead_id": "string",
+          "new_status": "investigating | killed | reported",
+          "reason": "string | null — required when new_status is 'killed', per operator.md's no-endless-loops rule"
+        }
+      },
+      "response": {
+        "required": ["status", "lead_id"],
+        "properties": {
+          "status": "success | error",
+          "lead_id": "string",
+          "errors": ["string"]
+        }
+      }
+    },
+
+    "query_findings_db": {
+      "owner": "memory/db_manager.py",
+      "callable_by": ["All agents"],
+      "description": "Read-only lookup against the persisted findings DB (data/findings.db) — used both to avoid redundant scans (anti-loop) and to load ground truth for verification and reporting.",
+      "request": {
+        "required": ["target"],
+        "properties": {
+          "target": "string",
+          "tool_name": "string | null — restrict to records produced by this MCP tool",
+          "finding_ids": "[string] | null — fetch specific findings by id instead of by target",
+          "since": "string (ISO 8601) | null"
+        }
+      },
+      "response": {
+        "required": ["status", "already_executed", "records"],
+        "properties": {
+          "status": "success | error",
+          "already_executed": "boolean — true if this (target, tool_name) pair has a prior record, for anti-loop checks",
+          "records": [
+            {
+              "finding_id": "string | null",
+              "tool_name": "string",
+              "target": "string",
+              "executed_at": "string (ISO 8601)",
+              "result_summary": "string",
+              "verdict": "PROVEN | REFUTED | UNPROVEN | INCONCLUSIVE | null — present only for verifier_agent-processed findings",
+              "cve_rag_data": "object | null — cve_id, published_year, cvss, cwe_id, affected, fixed_version, when enriched by cve_rag_agent",
+              "poc_bundle_path": "string | null — set by verifier_agent's capture_poc_bundle/verify_poc_bundle, path copied verbatim from those tools' own response"
+            }
+          ],
+          "errors": ["string"]
+        }
+      }
+    }
+  }
+}
