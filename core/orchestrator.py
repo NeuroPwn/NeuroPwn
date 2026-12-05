@@ -1,0 +1,572 @@
+from __future__ import annotations
+
+import json
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+from .agent_loader import AgentLoader, AgentSpec
+from .brain import LLMClient, LLMConnectionError, LLMError, LLMOutputError
+
+FORCED_FINAL_MESSAGE = (
+    "This is your final turn. Return your final answer now, using only evidence already gathered."
+)
+MAX_DELEGATION_DEPTH = 3
+MAX_FEEDBACK_RESUMES = 1
+
+EXTERNAL_TOOLS = frozenset({
+    "run_dig", "run_whois", "run_subfinder", "run_httpx", "run_whatweb",
+    "run_nmap", "run_nuclei", "run_nmap_vuln", "run_nikto", "run_ffuf",
+    "run_curl", "run_sqlmap", "run_dalfox", "run_cors_scan", "run_jwt_scan",
+})
+INTERNAL_TOOLS = frozenset({
+    "delegate_to_agent", "query_findings_db", "get_leads", "update_lead_status",
+    "cve_rag_search", "capture_poc_bundle", "verify_poc_bundle", "generate_reports",
+})
+CALLABLE_BY: Dict[str, frozenset] = {
+    "delegate_to_agent": frozenset({"operator"}),
+    "update_lead_status": frozenset({"operator", "verifier_agent"}),
+    "get_leads": frozenset({"operator", "recon_agent", "vuln_scanner_agent", "web_pentest_agent"}),
+    "query_findings_db": frozenset({
+        "operator", "recon_agent", "vuln_scanner_agent", "web_pentest_agent",
+        "api_security_agent", "verifier_agent", "report_agent",
+    }),
+}
+TOOL_NOISE = {
+    "run_dig": "QUIET", "run_whois": "QUIET", "run_subfinder": "QUIET",
+    "run_whatweb": "QUIET", "run_jwt_scan": "QUIET",
+    "run_httpx": "MODERATE", "run_nmap": "MODERATE", "run_ffuf": "MODERATE",
+    "run_curl": "MODERATE", "run_cors_scan": "MODERATE",
+    "run_nuclei": "LOUD", "run_nmap_vuln": "LOUD", "run_nikto": "LOUD",
+    "run_sqlmap": "LOUD", "run_dalfox": "LOUD",
+}
+STATE_CHECK_TOOLS = frozenset({"query_findings_db", "get_leads"})
+BLOCKED_HTTP_METHODS = frozenset({"PUT", "DELETE", "PATCH"})
+
+
+# --------------------------------------------------------------------------- #
+# Global state
+# --------------------------------------------------------------------------- #
+
+class GlobalState:
+    """Engagement-wide shared state consumed by the Operator and persisted via memory/."""
+
+    def __init__(self, target: str, scope: Optional[Dict[str, Any]] = None):
+        self.target = target
+        self.scope: Dict[str, Any] = scope or {}
+        self.phase = "scope"
+        self.assets: Dict[str, List[Any]] = {
+            "hosts": [], "services": [], "technologies": [],
+            "subdomains": [], "live_urls": [],
+        }
+        self.vulnerabilities: List[Dict[str, Any]] = []
+        self.findings: List[Dict[str, Any]] = []
+        self.leads: List[Dict[str, Any]] = []
+        self.history: List[Dict[str, Any]] = []
+
+    def record(self, kind: str, detail: str, agent: str = "", **extra: Any) -> None:
+        entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                 "kind": kind, "agent": agent, "detail": detail[:300]}
+        entry.update(extra)
+        self.history.append(entry)
+
+    @staticmethod
+    def _merge_unique(dst: List[Any], src: Any, key: str) -> None:
+        if not isinstance(src, list):
+            return
+        seen = {json.dumps(item.get(key), sort_keys=True, default=str)
+                for item in dst if isinstance(item, dict) and key in item}
+        for item in src:
+            if not isinstance(item, dict):
+                continue
+            sig = json.dumps(item.get(key), sort_keys=True, default=str)
+            if sig not in seen:
+                seen.add(sig)
+                dst.append(item)
+
+    def ingest(self, agent_name: str, envelope: Any) -> None:
+        """Merge one agent's final-answer envelope into the shared state."""
+        if not isinstance(envelope, dict):
+            return
+        a = self.assets
+        self._merge_unique(a["hosts"], envelope.get("hosts"), "ip")
+        self._merge_unique(a["services"], envelope.get("services"), "port")
+        self._merge_unique(a["technologies"], envelope.get("technologies"), "name")
+        for key in ("subdomains", "live_urls"):
+            for item in envelope.get(key) or []:
+                if isinstance(item, str) and item not in a[key]:
+                    a[key].append(item)
+        for raw in envelope.get("raw_findings") or []:
+            if isinstance(raw, dict):
+                self.vulnerabilities.append(dict(raw, source_agent=agent_name))
+        for enriched in envelope.get("enriched_cves") or []:
+            if isinstance(enriched, dict):
+                self.vulnerabilities.append(dict(enriched, source_agent=agent_name))
+        for verdict in envelope.get("verdicts") or []:
+            if isinstance(verdict, dict):
+                self.findings.append(dict(verdict, source_agent=agent_name))
+        for lead in envelope.get("leads") or []:
+            if isinstance(lead, dict):
+                self.leads.append(dict(lead, source_agent=agent_name))
+        if envelope.get("action_required"):
+            self.record("action_required", str(envelope["action_required"]),
+                        agent=agent_name,
+                        recommended=envelope.get("recommended_next_agent"))
+        self.record("final_answer",
+                    str(envelope.get("summary", "")) or "(no summary)",
+                    agent=agent_name, status=envelope.get("status"))
+
+    def summary(self) -> Dict[str, Any]:
+        return {
+            "target": self.target,
+            "phase": self.phase,
+            "assets": {
+                "hosts": len(self.assets["hosts"]),
+                "services": len(self.assets["services"]),
+                "technologies": len(self.assets["technologies"]),
+                "live_urls": self.assets["live_urls"][:10],
+            },
+            "vulnerabilities": len(self.vulnerabilities),
+            "verified_findings": len(self.findings),
+            "leads": len(self.leads),
+            "recent_history": self.history[-5:],
+        }
+
+
+# --------------------------------------------------------------------------- #
+# memory/ bridges (duck-typed onto memory/db_manager.py + memory/lead_board.py)
+# --------------------------------------------------------------------------- #
+
+class MemoryBridge:
+    """Execution/finding persistence. Uses memory.db_manager when it provides the
+    documented API, otherwise an in-process fallback so the core stays runnable."""
+
+    def __init__(self, db_path: Any = "data/findings.db"):
+        self.db_path = str(db_path)
+        self._impl = None
+        try:
+            from memory import db_manager  # type: ignore
+            if all(hasattr(db_manager, fn) for fn in ("init_db", "record_execution", "query_findings")):
+                db_manager.init_db(self.db_path)
+                self._impl = db_manager
+        except Exception:
+            self._impl = None
+        self._rows: List[Dict[str, Any]] = []
+
+    def record_execution(self, target: str, tool_name: str, result_summary: str,
+                         finding_id: Optional[str] = None, verdict: Optional[str] = None,
+                         cve_rag_data: Optional[Dict[str, Any]] = None,
+                         poc_bundle_path: Optional[str] = None) -> None:
+        row = {"finding_id": finding_id, "tool_name": tool_name, "target": target,
+               "executed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+               "result_summary": result_summary[:500], "verdict": verdict,
+               "cve_rag_data": cve_rag_data, "poc_bundle_path": poc_bundle_path}
+        if self._impl is not None:
+            self._impl.record_execution(**row)
+            return
+        self._rows.append(row)
+
+    def query_findings(self, target: str, tool_name: Optional[str] = None,
+                       finding_ids: Optional[Sequence[str]] = None,
+                       since: Optional[str] = None) -> Dict[str, Any]:
+        if self._impl is not None:
+            return self._impl.query_findings(target, tool_name=tool_name,
+                                             finding_ids=finding_ids, since=since)
+        records = [r for r in self._rows if r["target"] == target]
+        if tool_name:
+            records = [r for r in records if r["tool_name"] == tool_name]
+        if finding_ids:
+            wanted = set(finding_ids)
+            records = [r for r in records if r["finding_id"] in wanted]
+        if since:
+            records = [r for r in records if r["executed_at"] >= since]
+        already = any(True for r in self._rows
+                      if r["target"] == target and (not tool_name or r["tool_name"] == tool_name))
+        return {"status": "success", "already_executed": already,
+                "records": records, "errors": []}
+
+
+class LeadBoardBridge:
+    """Lead lifecycle per config/internal_tool_schemas.json (open|investigating|killed|reported)."""
+
+    def __init__(self, db_path: Any = "data/findings.db"):
+        self._impl = None
+        try:
+            from memory import lead_board  # type: ignore
+            if all(hasattr(lead_board, fn) for fn in ("add_lead", "get_leads", "update_lead_status")):
+                self._impl = lead_board
+        except Exception:
+            self._impl = None
+        self._leads: Dict[str, Dict[str, Any]] = {}
+
+    def add_lead(self, target: str, source_agent: str, summary: str) -> str:
+        lead_id = f"LEAD-{uuid.uuid4().hex[:8]}"
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        if self._impl is not None:
+            return self._impl.add_lead(target=target, source_agent=source_agent,
+                                       summary=summary, lead_id=lead_id)
+        self._leads[lead_id] = {"lead_id": lead_id, "target": target,
+                                "source_agent": source_agent, "status": "open",
+                                "summary": summary[:300], "created_at": now, "updated_at": now}
+        return lead_id
+
+    def get_leads(self, target: str, status_filter: Optional[str] = None,
+                  max_results: int = 20) -> Dict[str, Any]:
+        if self._impl is not None:
+            return self._impl.get_leads(target, status_filter=status_filter,
+                                        max_results=max_results)
+        leads = [l for l in self._leads.values() if l["target"] == target]
+        if status_filter:
+            leads = [l for l in leads if l["status"] == status_filter]
+        return {"status": "success", "leads": leads[:max_results], "errors": []}
+
+    def update_lead_status(self, lead_id: str, new_status: str,
+                           reason: Optional[str] = None) -> Dict[str, Any]:
+        if new_status not in ("investigating", "killed", "reported"):
+            return {"status": "error", "lead_id": lead_id,
+                    "errors": [f"invalid new_status '{new_status}'"]}
+        if new_status == "killed" and not reason:
+            return {"status": "error", "lead_id": lead_id,
+                    "errors": ["reason is required when new_status is 'killed'"]}
+        if self._impl is not None:
+            return self._impl.update_lead_status(lead_id, new_status, reason=reason)
+        lead = self._leads.get(lead_id)
+        if lead is None:
+            return {"status": "error", "lead_id": lead_id,
+                    "errors": [f"unknown lead_id '{lead_id}'"]}
+        lead["status"] = new_status
+        lead["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        return {"status": "success", "lead_id": lead_id, "errors": []}
+
+
+# --------------------------------------------------------------------------- #
+# Tool gateway
+# --------------------------------------------------------------------------- #
+
+@dataclass
+class ToolContext:
+    agent_name: str
+    approved: bool = False
+    state_checked: bool = False
+    allowed_tools: Sequence[str] = ()
+    depth: int = 0
+
+
+class ToolGateway:
+    """Routes one {"tool", "arguments"} call: internal tools to memory/core, external
+    run_* tools to the MCP server handler. Enforces callable_by, the state-check rule,
+    and LOUD/HTTP-method approval (CONTRACTS.md section 4)."""
+
+    def __init__(self, memory: MemoryBridge, leads: LeadBoardBridge,
+                 orchestrator: "Orchestrator",
+                 external_handler: Optional[Callable[[str, Dict[str, Any]], Dict[str, Any]]] = None,
+                 cve_db_path: Optional[str] = None):
+        self.memory = memory
+        self.leads = leads
+        self.orchestrator = orchestrator
+        self.external_handler = external_handler or self._auto_external_handler()
+        self.cve_db_path = cve_db_path
+
+    @staticmethod
+    def _auto_external_handler() -> Optional[Callable[[str, Dict[str, Any]], Dict[str, Any]]]:
+        try:
+            from mcp_server import server  # type: ignore
+        except Exception:
+            return None
+        for attr in ("handle_tool_call", "execute_tool_call", "call_tool"):
+            fn = getattr(server, attr, None)
+            if callable(fn):
+                return lambda tool, args: fn(tool, args)
+        return None
+
+    def execute(self, tool: str, args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+        if tool not in EXTERNAL_TOOLS and tool not in INTERNAL_TOOLS:
+            return self._error(f"unknown tool: {tool}")
+        allowed = CALLABLE_BY.get(tool)
+        if allowed is not None and ctx.agent_name not in allowed:
+            return self._error(f"tool '{tool}' is not callable by '{ctx.agent_name}'")
+        if tool not in STATE_CHECK_TOOLS and tool != "delegate_to_agent":
+            if "query_findings_db" in ctx.allowed_tools and not ctx.state_checked:
+                return self._error(
+                    "state check required: call query_findings_db before active tools")
+        if self._needs_approval(tool, args) and not ctx.approved:
+            return self._error(
+                f"approval required for {TOOL_NOISE.get(tool, 'LOUD')} tool '{tool}' — "
+                "do not call it; return your final answer with status 'blocked' and "
+                "name this tool in 'errors'")
+        try:
+            return self._dispatch(tool, args, ctx)
+        except Exception as exc:
+            return self._error(f"tool '{tool}' failed: {exc}")
+
+    def _needs_approval(self, tool: str, args: Dict[str, Any]) -> bool:
+        if tool in EXTERNAL_TOOLS and TOOL_NOISE.get(tool) == "LOUD":
+            return True
+        if tool == "run_curl":
+            method = str(args.get("method") or args.get("http_method") or "GET").upper()
+            return method in BLOCKED_HTTP_METHODS
+        return False
+
+    def _dispatch(self, tool: str, args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+        if tool == "delegate_to_agent":
+            if ctx.depth >= MAX_DELEGATION_DEPTH:
+                return self._error("delegation nesting limit reached")
+            return self.orchestrator.handle_delegate_tool(args, ctx)
+        if tool == "query_findings_db":
+            return self.memory.query_findings(
+                str(args.get("target") or ""), tool_name=args.get("tool_name"),
+                finding_ids=args.get("finding_ids"), since=args.get("since"))
+        if tool == "get_leads":
+            return self.leads.get_leads(
+                str(args.get("target") or ""), status_filter=args.get("status_filter"),
+                max_results=int(args.get("max_results") or 20))
+        if tool == "update_lead_status":
+            return self.leads.update_lead_status(
+                str(args.get("lead_id") or ""), str(args.get("new_status") or ""),
+                reason=args.get("reason"))
+        if tool == "cve_rag_search":
+            return self._cve_rag_search(args)
+        if tool in ("capture_poc_bundle", "verify_poc_bundle", "generate_reports"):
+            return self._error(f"internal tool '{tool}' is not yet wired to its owner module")
+        return self._external(tool, args)
+
+    def _cve_rag_search(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        try:
+            from memory.rag import cve_mcp_tool  # type: ignore
+        except Exception as exc:
+            return self._error(f"cve_rag_search unavailable: {exc}")
+        call = {"tool": "cve_rag_search", "arguments": dict(args)}
+        return cve_mcp_tool.execute_tool_call(call, db_path=self.cve_db_path)
+
+    def _external(self, tool: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        if self.external_handler is None:
+            return self._error(
+                f"external MCP server not wired for '{tool}' "
+                "(start mcp_server.server or pass an external_handler)")
+        result = self.external_handler(tool, dict(args))
+        return result if isinstance(result, dict) else self._error(
+            f"external handler returned unexpected shape for '{tool}'")
+
+    @staticmethod
+    def _error(message: str) -> Dict[str, Any]:
+        return {"status": "error", "errors": [message]}
+
+
+# --------------------------------------------------------------------------- #
+# Orchestrator
+# --------------------------------------------------------------------------- #
+
+class Orchestrator:
+    """Supervisor loop: operator decides delegations; workers execute; state converges."""
+
+    def __init__(self, loader: AgentLoader, brain: LLMClient,
+                 state: GlobalState,
+                 memory: Optional[MemoryBridge] = None,
+                 leads: Optional[LeadBoardBridge] = None,
+                 external_handler: Optional[Callable[[str, Dict[str, Any]], Dict[str, Any]]] = None,
+                 approval_callback: Optional[Callable[[str, Dict[str, Any]], bool]] = None,
+                 cve_db_path: Optional[str] = None,
+                 max_cycles: int = 12):
+        self.loader = loader
+        self.brain = brain
+        self.state = state
+        self.memory = memory or MemoryBridge()
+        self.leads = leads or LeadBoardBridge()
+        self.approval_callback = approval_callback
+        self.max_cycles = max(1, int(max_cycles))
+        self.gateway = ToolGateway(self.memory, self.leads, self,
+                                   external_handler=external_handler,
+                                   cve_db_path=cve_db_path)
+
+    # -- agent turn loop ------------------------------------------------- #
+
+    def _blocked(self, spec: AgentSpec, reason: str) -> Dict[str, Any]:
+        return {"agent": spec.name, "status": "blocked", "target": self.state.target,
+                "opsec_level": "QUIET", "summary": reason[:300],
+                "recommended_next_agent": None, "errors": [reason]}
+
+    def run_agent(self, spec: AgentSpec, task: str,
+                  context: Optional[Dict[str, Any]] = None,
+                  allow_feedback: bool = True) -> Dict[str, Any]:
+        context = dict(context or {})
+        payload = {
+            "task": task,
+            "target": self.state.target,
+            "scope": self.state.scope,
+            "state_summary": self.state.summary(),
+            "lead_ids": context.get("lead_ids", []),
+            "approve": bool(context.get("approve", False)),
+        }
+        for key in ("followup_result", "followup_from", "previous_result"):
+            if context.get(key) is not None:
+                payload[key] = context[key]
+        system_prompt = self.loader.build_system_prompt(spec)
+        messages: List[Dict[str, str]] = [
+            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
+        ctx = ToolContext(agent_name=spec.name, approved=bool(context.get("approve")),
+                          state_checked=False, allowed_tools=tuple(spec.allowed_tools),
+                          depth=int(context.get("depth", 0)))
+        envelope: Optional[Dict[str, Any]] = None
+
+        for turn in range(max(1, spec.max_iterations)):
+            try:
+                kind, obj = self.brain.generate_agent_turn(
+                    spec.output_schema, system_prompt, messages,
+                    temperature=spec.temperature, max_repairs=1,
+                    allowed_tools=spec.allowed_tools)
+            except (LLMOutputError, LLMConnectionError, LLMError) as exc:
+                self.state.record("llm_failure", str(exc), agent=spec.name)
+                return self._blocked(spec, f"LLM output failed validation: {exc}")
+            self.state.record(kind, json.dumps(obj, ensure_ascii=False)[:300],
+                              agent=spec.name, turn=turn + 1)
+            if kind == "final_answer":
+                envelope = obj
+                break
+            result = self.gateway.execute(obj["tool"], obj["arguments"], ctx)
+            if obj["tool"] in STATE_CHECK_TOOLS:
+                ctx.state_checked = True
+            self.memory.record_execution(self.state.target, obj["tool"],
+                                         str(result.get("summary") or result.get("status") or ""))
+            messages.append({"role": "assistant", "content": json.dumps(obj, ensure_ascii=False)})
+            messages.append({"role": "user", "content": json.dumps(result, ensure_ascii=False)})
+
+        if envelope is None:
+            messages.append({"role": "user", "content": FORCED_FINAL_MESSAGE})
+            try:
+                kind, obj = self.brain.generate_agent_turn(
+                    spec.output_schema, system_prompt, messages,
+                    temperature=spec.temperature, max_repairs=1,
+                    allowed_tools=spec.allowed_tools)
+                envelope = obj if kind == "final_answer" else \
+                    self._blocked(spec, "agent emitted a tool call on its forced final turn")
+            except (LLMOutputError, LLMConnectionError, LLMError) as exc:
+                envelope = self._blocked(spec, f"forced final turn failed: {exc}")
+
+        self.state.ingest(spec.name, envelope)
+        self._ingest_leads(spec.name, envelope)
+
+        if (allow_feedback and isinstance(envelope.get("action_required"), str)
+                and envelope.get("recommended_next_agent")):
+            return self._feedback_loop(spec, task, context, envelope)
+        return envelope
+
+    def _ingest_leads(self, agent_name: str, envelope: Dict[str, Any]) -> None:
+        for lead in envelope.get("leads") or []:
+            if isinstance(lead, dict) and (lead.get("title") or lead.get("summary")):
+                self.leads.add_lead(str(lead.get("target") or self.state.target),
+                                    agent_name, str(lead.get("title") or lead.get("summary")))
+
+    # -- action_required feedback loop ----------------------------------- #
+
+    def _feedback_loop(self, spec: AgentSpec, task: str,
+                       context: Dict[str, Any],
+                       envelope: Dict[str, Any]) -> Dict[str, Any]:
+        if int(context.get("feedback_resumes", 0)) >= MAX_FEEDBACK_RESUMES:
+            return envelope
+        follow_name = str(envelope.get("recommended_next_agent"))
+        if follow_name == spec.name or follow_name not in self.loader.list_agents():
+            self.state.record("feedback_skipped",
+                              f"cannot route follow-up to '{follow_name}'", agent=spec.name)
+            return envelope
+        self.state.record("feedback_start", str(envelope.get("action_required")),
+                          agent=spec.name, follow_up=follow_name)
+        follow_task = (
+            f"Follow-up requested by {spec.name}: {envelope.get('action_required')} "
+            f"(original task: {task})"
+        )
+        follow_env = self.run_agent(self.loader.load(follow_name), follow_task,
+                                    {**context, "depth": int(context.get("depth", 0)) + 1},
+                                    allow_feedback=False)
+        resume_context = {
+            **context,
+            "depth": int(context.get("depth", 0)) + 1,
+            "feedback_resumes": int(context.get("feedback_resumes", 0)) + 1,
+            "followup_from": follow_name,
+            "followup_result": follow_env,
+        }
+        resumed = self.run_agent(spec, task, resume_context, allow_feedback=False)
+        self.state.record("feedback_resume", f"resumed {spec.name} after {follow_name}",
+                          agent=spec.name)
+        return resumed
+
+    # -- supervisor loop -------------------------------------------------- #
+
+    def handle_delegate_tool(self, args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
+        """delegate_to_agent — callable by the operator only (internal_tool_schemas.json)."""
+        name = str(args.get("agent_name") or "")
+        if name not in self.loader.list_agents():
+            return {"status": "error", "errors": [f"unknown agent '{name}'"]}
+        task = str(args.get("task") or "")
+        dctx = dict(args.get("context") or {})
+        dctx.setdefault("lead_ids", [])
+        dctx["depth"] = ctx.depth + 1
+        envelope = self.run_agent(self.loader.load(name), task, dctx)
+        return envelope
+
+    def run(self, kickoff_task: Optional[str] = None) -> Dict[str, Any]:
+        operator = self.loader.load("operator")
+        task = kickoff_task or (
+            f"Begin the authorized engagement against {self.state.target}. "
+            "Assess current state and decide the first delegations.")
+        status = "complete"
+        last_operator: Dict[str, Any] = {}
+        for cycle in range(1, self.max_cycles + 1):
+            self.state.record("cycle", f"supervisor cycle {cycle}")
+            last_operator = self.run_agent(operator, task)
+            self.state.phase = str(last_operator.get("phase") or self.state.phase)
+            delegations = [d for d in (last_operator.get("delegations") or [])
+                           if isinstance(d, dict)]
+            results: List[Dict[str, Any]] = []
+            for delegation in delegations:
+                results.append(self._execute_delegation(delegation))
+            if self.state.phase == "complete":
+                break
+            if not delegations and not last_operator.get("recommended_next_agent"):
+                break
+            task = (
+                "Engagement state update. Delegation results from the previous cycle: "
+                + json.dumps(results, ensure_ascii=False, default=str)[:6000]
+                + " Decide the next delegations or finish with phase 'complete'."
+            )
+        else:
+            status = "timeout"
+        return {
+            "engagement": self.state.scope.get("engagement", "neuropwn"),
+            "target": self.state.target,
+            "status": status,
+            "cycles": min(cycle, self.max_cycles),
+            "phase": self.state.phase,
+            "operator_final": last_operator,
+            "state_summary": self.state.summary(),
+        }
+
+    def _execute_delegation(self, delegation: Dict[str, Any]) -> Dict[str, Any]:
+        name = str(delegation.get("target_agent") or "")
+        if name not in self.loader.list_agents():
+            env = {"agent": name or "?", "status": "error", "target": self.state.target,
+                   "opsec_level": "QUIET", "summary": f"unknown agent '{name}'",
+                   "recommended_next_agent": None, "errors": [f"unknown agent '{name}'"]}
+            return env
+        spec = self.loader.load(name)
+        ctx = {"lead_ids": delegation.get("lead_ids") or [], "approve": False,
+               "depth": 1}
+        envelope = self.run_agent(spec, str(delegation.get("task") or ""), ctx)
+        if envelope.get("status") == "blocked" and self._wants_approval(envelope):
+            if self._request_approval(name, delegation):
+                ctx["approve"] = True
+                envelope = self.run_agent(spec, str(delegation.get("task") or ""), ctx)
+        return envelope
+
+    @staticmethod
+    def _wants_approval(envelope: Dict[str, Any]) -> bool:
+        return any("approv" in str(e).lower() for e in envelope.get("errors") or [])
+
+    def _request_approval(self, agent_name: str, delegation: Dict[str, Any]) -> bool:
+        if self.approval_callback is None:
+            return False
+        try:
+            return bool(self.approval_callback(agent_name, delegation))
+        except Exception:
+            return False
