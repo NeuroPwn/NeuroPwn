@@ -10,6 +10,11 @@
     "*.gov",
     "*.mil"
   ],
+  "allowed_tools": [
+    "run_dig", "run_whois", "run_subfinder", "run_httpx", "run_whatweb",
+    "run_nmap", "run_nuclei", "run_nmap_vuln", "run_nikto", "run_ffuf",
+    "run_curl", "run_sqlmap", "run_dalfox", "run_cors_scan", "run_jwt_scan"
+  ],
   "rules": {
     "max_rate_rps": 10,
     "no_destructive_actions": true,

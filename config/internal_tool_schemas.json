@@ -5,7 +5,7 @@
     "delegate_to_agent": {
       "owner": "core/orchestrator.py",
       "callable_by": ["operator"],
-      "description": "Hand one task to a named sub-agent and receive its full output envelope back.",
+      "description": "Hand one task to a named sub-agent and receive its full output envelope back. NOTE: there is no approval flag anywhere in this tool's request — per the MCP team's execution_request.json (TARGET CONTRACT v1), approval is human-only and out-of-band (see CONTRACTS.md Section 4). The Operator never grants or forwards approval; it only notices a sub-agent's status:'blocked' result and re-delegates once a human has approved out-of-band.",
       "request": {
         "required": ["agent_name", "task", "context"],
         "properties": {
@@ -14,8 +14,7 @@
           "context": {
             "target": "string",
             "scope": "object — the same scope.json-derived context the Operator itself received",
-            "lead_ids": ["string — relevant active_lead_ids this task concerns, if any"],
-            "approve": "boolean | omitted — true only if the user/Operator has pre-authorized a LOUD action for this task (see CONTRACTS.md section 4)"
+            "lead_ids": ["string — relevant active_lead_ids this task concerns, if any"]
           }
         }
       },
@@ -28,7 +27,7 @@
     "get_leads": {
       "owner": "memory/lead_board.py",
       "callable_by": ["operator", "recon_agent", "vuln_scanner_agent", "web_pentest_agent"],
-      "description": "Fetch currently tracked leads for a target so agents never lose or duplicate in-progress work.",
+      "description": "Fetch currently tracked leads for a target so agents never lose or duplicate in-progress work. HOW A LEAD GETS CREATED (not done via any agent-callable tool): recon_agent, vuln_scanner_agent, and web_pentest_agent each include a 'leads' array in their own final-answer JSON (per output_schemas.json). core/orchestrator.py reads that array out of every sub-agent response and calls into memory/lead_board.py DIRECTLY (as internal orchestrator code, not as a tool an agent invokes) to insert each new lead with status 'open'. 'open' is therefore always system-assigned at creation time — see update_lead_status below for why it never appears as a value you transition a lead back to.",
       "request": {
         "required": ["target"],
         "properties": {
@@ -60,7 +59,7 @@
     "update_lead_status": {
       "owner": "memory/lead_board.py",
       "callable_by": ["operator", "verifier_agent"],
-      "description": "Transition a lead's status. Status vocabulary is fixed to the 4 values already used in agents/operator.md and agents/verifier_agent.md — do not introduce 'verified'/'rejected' or similar synonyms.",
+      "description": "Transition a lead's status FORWARD from its system-assigned initial state. Full vocabulary across the lead lifecycle is 4 values: open | investigating | killed | reported — but 'open' is intentionally NOT in new_status's enum below, because it is only ever set automatically by memory/lead_board.py at creation time (see get_leads above), never by an agent transitioning a lead back to it. There is no 'reopen a lead' operation in the current design — if that's needed later, it must be added explicitly (new_status enum + agent prose + this file, together), not inferred. Do not introduce 'verified'/'rejected' or similar synonyms for the 3 values below.",
       "request": {
         "required": ["lead_id", "new_status"],
         "properties": {
@@ -81,8 +80,8 @@
 
     "query_findings_db": {
       "owner": "memory/db_manager.py",
-      "callable_by": ["All agents"],
-      "description": "Read-only lookup against the persisted findings DB (data/findings.db) — used both to avoid redundant scans (anti-loop) and to load ground truth for verification and reporting.",
+      "callable_by": ["operator", "recon_agent", "vuln_scanner_agent", "web_pentest_agent", "api_security_agent", "verifier_agent", "report_agent"],
+      "description": "Read-only lookup against the persisted findings DB (data/findings.db) — used both to avoid redundant scans (anti-loop, for the scanning agents + operator) and to load ground truth (for verifier_agent and report_agent). NOT callable by cve_rag_agent — it performs no live scanning and its allowed_tools deliberately contains only cve_rag_search (see CONTRACTS.md Section 3 for the full reasoning). This corrects an earlier draft of this file that said 'All agents'.",
       "request": {
         "required": ["target"],
         "properties": {

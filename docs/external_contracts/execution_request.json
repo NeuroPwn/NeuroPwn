@@ -1,0 +1,819 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "neuropwn/schemas/execution_request.json",
+  "title": "NeuroPwn tool call for the 15 External (MCP) tools",
+  "description": "TARGET CONTRACT v1 (draft for review). This is the exact JSON an agent emits as a tool call (CONTRACTS.md section 2): {\"tool\": ..., \"arguments\": {...}}. The orchestrator forwards tool + arguments unchanged to MCP tools/call. Rules: (1) no unknown keys anywhere; (2) NO 'approve' and NO 'engagement_id' - approval is human-only and out-of-band, the engagement is fixed by the server; (3) the agent never passes raw flags: safe defaults live inside profiles; (4) the real validation (scope, ports, approval, rate) is done by the server - this schema only fixes the shape. Internal tools (delegate_to_agent, query_findings_db, get_leads, update_lead_status, cve_rag_search, capture_poc_bundle, verify_poc_bundle, generate_reports) are NOT covered here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tool",
+    "arguments"
+  ],
+  "properties": {
+    "tool": {
+      "enum": [
+        "run_dig",
+        "run_whois",
+        "run_subfinder",
+        "run_httpx",
+        "run_whatweb",
+        "run_nmap",
+        "run_nuclei",
+        "run_nmap_vuln",
+        "run_nikto",
+        "run_ffuf",
+        "run_curl",
+        "run_sqlmap",
+        "run_dalfox",
+        "run_cors_scan",
+        "run_jwt_scan"
+      ]
+    },
+    "arguments": {
+      "type": "object"
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "tool": {
+          "const": "run_dig"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_dig"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_whois"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_whois"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_subfinder"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_subfinder"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_httpx"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_httpx"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_whatweb"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_whatweb"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_nmap"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_nmap"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_nuclei"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_nuclei"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_nmap_vuln"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_nmap_vuln"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_nikto"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_nikto"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_ffuf"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_ffuf"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_curl"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_curl"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_sqlmap"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_sqlmap"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_dalfox"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_dalfox"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_cors_scan"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_cors_scan"
+        }
+      }
+    },
+    {
+      "properties": {
+        "tool": {
+          "const": "run_jwt_scan"
+        },
+        "arguments": {
+          "$ref": "#/$defs/args_run_jwt_scan"
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "host": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[A-Za-z0-9:][A-Za-z0-9.:-]*$",
+      "description": "Hostname or IP. Must not start with '-'. The server does the real scope check."
+    },
+    "url": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 2048,
+      "pattern": "^https?://[^\\s\\\\@/?#]+([/?#][^\\s\\\\]*)?$",
+      "description": "Full http(s) URL. No credentials in the URL."
+    },
+    "port_list": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[0-9]{1,5}(-[0-9]{1,5})?(,[0-9]{1,5}(-[0-9]{1,5})?)*$",
+      "description": "Ports like 80,443 or 1-1000 or 22,80,8000-8100."
+    },
+    "args_run_dig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain"
+      ],
+      "properties": {
+        "domain": {
+          "$ref": "#/$defs/host"
+        },
+        "record_type": {
+          "enum": [
+            "A",
+            "AAAA",
+            "MX",
+            "NS",
+            "TXT",
+            "SOA",
+            "ALL"
+          ],
+          "default": "ALL"
+        },
+        "nameserver": {
+          "$ref": "#/$defs/host"
+        }
+      }
+    },
+    "args_run_whois": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain"
+      ],
+      "properties": {
+        "domain": {
+          "$ref": "#/$defs/host"
+        }
+      }
+    },
+    "args_run_subfinder": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain"
+      ],
+      "properties": {
+        "domain": {
+          "$ref": "#/$defs/host"
+        }
+      }
+    },
+    "args_run_httpx": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "urls"
+      ],
+      "properties": {
+        "urls": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/url"
+              },
+              {
+                "$ref": "#/$defs/host"
+              }
+            ]
+          }
+        },
+        "profile": {
+          "enum": [
+            "probe",
+            "tech"
+          ],
+          "default": "probe"
+        }
+      }
+    },
+    "args_run_whatweb": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/url"
+        },
+        "profile": {
+          "enum": [
+            "quiet",
+            "standard"
+          ],
+          "default": "quiet"
+        }
+      }
+    },
+    "args_run_nmap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/host"
+        },
+        "profile": {
+          "enum": [
+            "quick",
+            "basic",
+            "full_tcp"
+          ],
+          "default": "quick"
+        },
+        "ports": {
+          "$ref": "#/$defs/port_list"
+        }
+      }
+    },
+    "args_run_nuclei": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target"
+      ],
+      "properties": {
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/url"
+            },
+            {
+              "$ref": "#/$defs/host"
+            }
+          ]
+        },
+        "severity": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "default": [
+            "critical",
+            "high"
+          ],
+          "items": {
+            "enum": [
+              "info",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          }
+        },
+        "categories": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "default": [
+            "cves",
+            "vulnerabilities",
+            "misconfigurations",
+            "exposures"
+          ],
+          "items": {
+            "enum": [
+              "cves",
+              "vulnerabilities",
+              "misconfigurations",
+              "exposures",
+              "default-logins",
+              "takeovers"
+            ]
+          }
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "default": 10
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "default": 1
+        }
+      }
+    },
+    "args_run_nmap_vuln": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/host"
+        },
+        "ports": {
+          "$ref": "#/$defs/port_list"
+        },
+        "script_set": {
+          "enum": [
+            "safe_vuln",
+            "http_vuln",
+            "ssl",
+            "smb_vuln"
+          ],
+          "default": "safe_vuln"
+        },
+        "host_timeout_s": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 600,
+          "default": 300
+        }
+      }
+    },
+    "args_run_nikto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/url"
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "default": 10
+        }
+      }
+    },
+    "args_run_ffuf": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "profile"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 2048
+        },
+        "profile": {
+          "enum": [
+            "dir_discovery",
+            "param_discovery_get",
+            "vhost"
+          ]
+        },
+        "wordlist": {
+          "enum": [
+            "common.txt",
+            "directory-list-small.txt",
+            "burp-parameter-names.txt",
+            "subdomains-small.txt"
+          ],
+          "default": "common.txt"
+        },
+        "match_codes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "default": [
+            200,
+            301,
+            302,
+            403
+          ],
+          "items": {
+            "enum": [
+              200,
+              204,
+              301,
+              302,
+              307,
+              401,
+              403,
+              405
+            ]
+          }
+        },
+        "filter_codes": {
+          "type": "array",
+          "uniqueItems": true,
+          "default": [
+            404
+          ],
+          "items": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 599
+          }
+        },
+        "filter_size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "filter_words": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "auto_calibrate": {
+          "type": "boolean",
+          "default": true
+        },
+        "extensions": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 8,
+          "items": {
+            "enum": [
+              ".bak",
+              ".old",
+              ".json",
+              ".env",
+              ".txt",
+              ".zip",
+              ".php",
+              ".js"
+            ]
+          }
+        },
+        "vhost_domain": {
+          "$ref": "#/$defs/host"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "profile": {
+                "const": "vhost"
+              }
+            },
+            "required": [
+              "profile"
+            ]
+          },
+          "then": {
+            "required": [
+              "vhost_domain"
+            ],
+            "properties": {
+              "url": {
+                "$ref": "#/$defs/url"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "url": {
+                "pattern": "FUZZ"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "args_run_curl": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/url"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "HEAD",
+            "OPTIONS",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ],
+          "default": "GET",
+          "description": "POST, PUT, PATCH and DELETE need human approval (server side)."
+        },
+        "headers": {
+          "type": "object",
+          "maxProperties": 10,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9-]{1,40}$",
+            "not": {
+              "enum": [
+                "Host",
+                "Content-Length",
+                "Transfer-Encoding",
+                "Connection",
+                "Upgrade",
+                "Expect",
+                "Proxy-Authorization"
+              ]
+            }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 2000,
+            "pattern": "^[^\\r\\n\\x00]*$"
+          }
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 10000,
+          "pattern": "^[^\\x00]*$"
+        },
+        "include_body": {
+          "type": "boolean",
+          "default": true
+        },
+        "max_body_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200000,
+          "default": 20000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "enum": [
+                  "GET",
+                  "HEAD",
+                  "OPTIONS"
+                ]
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "body"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "args_run_sqlmap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "parameter"
+      ],
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/url"
+        },
+        "parameter": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.\\[\\]-]{1,60}$"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST"
+          ],
+          "default": "GET"
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^[^\\x00]*$"
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "default": 10
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2,
+          "default": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "GET"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "not": {
+              "required": [
+                "data"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "args_run_dalfox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/url"
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 30,
+          "default": 10
+        },
+        "delay_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000,
+          "default": 100
+        }
+      }
+    },
+    "args_run_cors_scan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/url"
+        },
+        "origin": {
+          "type": "string",
+          "pattern": "^(null|https?://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?)$"
+        },
+        "profile": {
+          "enum": [
+            "basic",
+            "credentialed"
+          ],
+          "default": "basic"
+        }
+      }
+    },
+    "args_run_jwt_scan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "token"
+      ],
+      "properties": {
+        "token": {
+          "type": "string",
+          "maxLength": 8000,
+          "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*$",
+          "description": "The JWT to analyze OFFLINE. Treated as a secret: redacted in logs and evidence."
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "default": [
+            "alg_none",
+            "claims",
+            "weak_secret",
+            "kid_jku_anomalies"
+          ],
+          "items": {
+            "enum": [
+              "alg_none",
+              "claims",
+              "weak_secret",
+              "kid_jku_anomalies"
+            ]
+          }
+        },
+        "wordlist": {
+          "enum": [
+            "jwt-secrets-small.txt"
+          ],
+          "default": "jwt-secrets-small.txt"
+        }
+      }
+    }
+  }
+}
