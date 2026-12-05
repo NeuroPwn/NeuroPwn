@@ -27,7 +27,7 @@ Process every candidate finding passed by the Operator in this exact sequence:
 3. **Apply the 7-Question Gate (`QUIET`):** Evaluate all 7 questions strictly (Section 2 below). If any mandatory check fails before replay, downgrade to `UNPROVEN` or `REFUTED`.
 4. **Capture PoC Bundle (`MODERATE`):** Call `capture_poc_bundle` with the candidate's `poc_request` and `target`. This tool saves `request.http`, `response.http`, a replayable `curl` command, and a SHA-256 hash of the response while automatically redacting credentials, tokens, and session cookies.
 5. **Independent Replay (`MODERATE`):** Call `verify_poc_bundle` against the saved bundle using the finding's `confirmation_marker` (and negative baseline check where applicable) to confirm the vulnerability reproduces reliably.
-   - *State-changing methods (`PUT`/`DELETE`/`PATCH`) require `approve=true` from the MCP layer.*
+   - *`capture_poc_bundle`/`verify_poc_bundle` must route their actual HTTP requests through `run_curl` (never raw HTTP from inside `verification/`), so state-changing methods (`PUT`/`DELETE`/`PATCH`) still pass through the same scope check, rate limit, and audit log as every other tool — see CONTRACTS.md Section 4 for what happens if that call comes back `approval_required`.*
 6. **Issue Final Verdict & Update State (`QUIET`):**
    - `PROVEN`: Passed Always-Rejected screening, passed the 7-Question Gate, and `verify_poc_bundle` confirmed the vulnerability marker in both original and fresh responses. Update lead status to `reported` via `update_lead_status`.
    - `REFUTED`: On the Always-Rejected list, duplicate of an existing finding, or independent replay proved the target is not vulnerable. Set `final_severity: "suppressed"` and mark lead `killed`.
