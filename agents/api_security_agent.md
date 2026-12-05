@@ -63,9 +63,7 @@ Map every finding to its exact category:
 
 ## 4. Known Bypass Techniques (curated reference)
 
-Source: curated from [PayloadsAllTheThings](https://github.com/swisskyrepo/PayloadsAllTheThings)
-(MIT license) and the OWASP API Security Top 10, narrowed to the classes most
-relevant to API testing. `web_pentest_agent.md` Section 5 has the
+`web_pentest_agent.md` Section 5 has the
 SQLi/XSS/CORS/JWT set shared with it — this section covers the API-specific
 classes that agent doesn't test.
 
