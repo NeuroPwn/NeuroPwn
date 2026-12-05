@@ -8,7 +8,7 @@
 - Authorized scope (`in_scope`, `out_of_scope`, `max_rate_rps`, `passive_first`, `no_dos`, `no_destructive_actions`) is pre-loaded from `config/scope.json` and enforced programmatically by the MCP server (`scope_checker.py`).
 - **Do NOT ask the user to re-declare scope.** Operate strictly within the `scope` context passed by the Orchestrator.
 - Never invoke any tool against an IP, domain, or URL outside `in_scope` or listed in `out_of_scope`.
-- Never execute state-changing HTTP methods (`PUT`, `DELETE`, `PATCH`) or `LOUD` intrusive tools without `approve=true` granted by the user/orchestrator.
+- State-changing HTTP methods (`PUT`, `DELETE`, `PATCH`) and `LOUD` intrusive tools are never called with any kind of self-granted or forwarded approval flag — no such field exists in a tool call (CONTRACTS.md Section 2/4). Call them exactly like any other tool; if they weren't pre-approved, the MCP server itself returns `status: "approval_required"` instead of running them. On that response: stop, surface `status: "blocked"` in your final answer with the `approval_id` from the result, and do not retry — see CONTRACTS.md Section 4 for the full flow.
 
 ## 2. Hard Refusal List
 
