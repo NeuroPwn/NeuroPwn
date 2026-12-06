@@ -1,6 +1,6 @@
 {
-  "version": "1.0",
-  "note": "These 4 tools are NOT part of NeuroPwn-MCP (the external pentest-tool service). They are internal to NeuroPwn/core and NeuroPwn/memory, owned by this team. Field vocabulary (lead statuses, verdicts) is taken verbatim from agents/operator.md and agents/verifier_agent.md — do not invent new status values without updating both the agent prose and this file together.",
+  "version": "1.1",
+  "note": "These 7 tools are NOT part of NeuroPwn-MCP (the external pentest-tool service). They are internal to NeuroPwn/core, NeuroPwn/memory, NeuroPwn/verification and NeuroPwn/reporting, owned by this team. Field vocabulary (lead statuses, verdicts) is taken verbatim from agents/operator.md and agents/verifier_agent.md — do not invent new status values without updating both the agent prose and this file together. Two of the 7 (capture_poc_bundle, verify_poc_bundle) are internal tools that themselves call OUT to an external MCP tool (run_curl) to do their actual HTTP work — see their own 'description' for why, and the 'status' field below mirrors execution_result.json's vocabulary (CONTRACTS.md Section 5) for exactly that reason.",
   "tools": {
     "delegate_to_agent": {
       "owner": "core/orchestrator.py",
@@ -108,6 +108,134 @@
               "poc_bundle_path": "string | null — set by verifier_agent's capture_poc_bundle/verify_poc_bundle, path copied verbatim from those tools' own response"
             }
           ],
+          "errors": ["string"]
+        }
+      }
+    },
+
+    "capture_poc_bundle": {
+      "owner": "verification/poc_bundler.py",
+      "callable_by": ["verifier_agent"],
+      "description": "Sends the candidate finding's HTTP request exactly once via the external run_curl tool (never raw HTTP from inside verification/ — see CONTRACTS.md Section 4/5), saves the full request/response pair with secrets redacted, and returns a path verifier_agent can hand to verify_poc_bundle. Does NOT judge the finding — it only captures evidence; PROVEN/REFUTED is verifier_agent's own call.",
+      "request": {
+        "required": ["finding_id", "target", "poc_request"],
+        "properties": {
+          "finding_id": "string — used to name the saved bundle directory (data/evidence/poc_<finding_id>/)",
+          "target": "string",
+          "poc_request": {
+            "method": "GET | HEAD | OPTIONS | POST | PUT | PATCH | DELETE — passed straight through to run_curl's own method field",
+            "url": "string — full http(s) URL, same constraints as run_curl's own url field",
+            "headers": "object | null — forwarded verbatim to run_curl's headers field (same 10-header/name/value limits apply)",
+            "body": "string | null — forwarded to run_curl's body field; omit for GET/HEAD/OPTIONS"
+          }
+        }
+      },
+      "response": {
+        "required": ["status", "evidence_bundle_path", "response_sha256", "errors"],
+        "properties": {
+          "status": "success | deduplicated | approval_required | busy | denied | invalid_input | tool_failed | timeout | error — mirrors run_curl's own execution_result.json status (this tool adds no new status values of its own)",
+          "evidence_bundle_path": "string | null — e.g. 'data/evidence/poc_WEB-001/'; null unless status is success or deduplicated",
+          "response_sha256": "string | null — SHA-256 of the REDACTED response body; null unless status is success or deduplicated",
+          "curl_command": "string | null — a replayable curl command line, reconstructed from poc_request, for human reference in reports",
+          "redacted_fields": "[string] — header/body field names that were masked before saving/hashing (e.g. 'Authorization', 'Set-Cookie', 'password')",
+          "approval": "object | null — present only when status is approval_required: {approval_id, state, expires_at}, copied verbatim from run_curl's own result",
+          "errors": ["string"]
+        }
+      }
+    },
+
+    "verify_poc_bundle": {
+      "owner": "verification/verifier.py",
+      "callable_by": ["verifier_agent"],
+      "description": "Independently REPLAYS the exact request saved by capture_poc_bundle (a fresh, separate run_curl call — never a reuse of the original response) and checks whether confirmation_marker reproduces. Optionally also fires a negative_control request to rule out a marker that appears regardless of the payload. This is the tool behind the 7-Question Gate's 'Deterministic Signal?' question — it reports facts (reproduced or not), it does not itself assign PROVEN/REFUTED.",
+      "request": {
+        "required": ["evidence_bundle_path", "confirmation_marker"],
+        "properties": {
+          "evidence_bundle_path": "string — exactly the path capture_poc_bundle returned",
+          "confirmation_marker": "string — substring verifier_agent expects to see in a response that proves the vulnerability (e.g. a SQL error string, a reflected XSS marker, a differential boolean response fragment)",
+          "negative_control": {
+            "method": "GET | HEAD | OPTIONS | POST | PUT | PATCH | DELETE | null",
+            "url": "string | null — a benign variant of the same request (e.g. with the payload neutralized), to confirm the marker is NOT present when it shouldn't be. Omit when no meaningful control request exists for this finding type.",
+            "headers": "object | null",
+            "body": "string | null"
+          }
+        }
+      },
+      "response": {
+        "required": ["status", "reproduced", "errors"],
+        "properties": {
+          "status": "success | deduplicated | approval_required | busy | denied | invalid_input | tool_failed | timeout | error — mirrors run_curl's own execution_result.json status",
+          "reproduced": "boolean — true only if status is success/deduplicated AND confirmation_marker was found in BOTH the original saved response and the fresh replay",
+          "marker_in_original": "boolean | null — whether confirmation_marker was present in the bundle's originally-saved (redacted) response",
+          "marker_in_replay": "boolean | null — whether confirmation_marker was present in the fresh replay's (redacted) response",
+          "baseline_checked": "boolean — true if negative_control was provided and actually executed",
+          "baseline_clean": "boolean | null — true if the marker was correctly ABSENT from the negative_control response; null if baseline_checked is false",
+          "fresh_response_sha256": "string | null",
+          "approval": "object | null — present only when status is approval_required, same shape as capture_poc_bundle's",
+          "errors": ["string"]
+        }
+      }
+    },
+
+    "generate_reports": {
+      "owner": "reporting/report_generator.py",
+      "callable_by": ["report_agent"],
+      "description": "Pure rendering tool: takes the already-assembled, already-verified report payload (report_agent itself pulled every fact from query_findings_db per _shared_guardrails.md's Evidence-First Rule) and writes the two Markdown files agents/report_agent.md section 2 specifies. This tool never queries findings.db itself and never invents a field that's missing from payload — a missing cve_id/published_year must already be the literal string 'N/A (Not found in local CVE cache)' by the time it reaches this tool, per report_agent.md section 3.",
+      "request": {
+        "required": ["engagement", "proven_findings", "suppressed_findings"],
+        "properties": {
+          "engagement": {
+            "target": "string",
+            "scope_summary": "string",
+            "date": "string (ISO 8601 date)",
+            "attack_surface": "object | null — hosts/ports/services/technologies from recon_agent, for the Secondary Archive's Attack Surface Inventory"
+          },
+          "proven_findings": [
+            {
+              "finding_id": "string",
+              "title": "string",
+              "final_severity": "critical | high | medium | low | info",
+              "cve_id": "string — literal 'N/A (Not found in local CVE cache)' if unmatched, never omitted",
+              "published_year": "integer | string — integer if CVE-backed, else literal 'N/A'",
+              "cvss": "number | null",
+              "cwe_id": "string | null",
+              "mitre_technique": "string | null",
+              "affected_endpoint": "string",
+              "business_impact": "string — concrete, not generic filler",
+              "steps_to_reproduce": ["string"],
+              "poc": {
+                "request_excerpt": "string — redacted",
+                "response_excerpt": "string — redacted",
+                "curl_command": "string",
+                "evidence_bundle_path": "string",
+                "response_sha256": "string"
+              },
+              "offensive_context": "string",
+              "defensive_context": "string",
+              "remediation": "string"
+            }
+          ],
+          "suppressed_findings": [
+            {
+              "finding_id": "string",
+              "title": "string",
+              "raw_tool": "string",
+              "verdict": "REFUTED | UNPROVEN | INCONCLUSIVE",
+              "rejection_reason": "string"
+            }
+          ]
+        }
+      },
+      "response": {
+        "required": ["status", "executive_report_path", "secondary_archive_path", "counts_by_severity", "errors"],
+        "properties": {
+          "status": "success | error",
+          "executive_report_path": "string — 'data/reports/critical_executive_report.md'",
+          "secondary_archive_path": "string — 'data/reports/secondary_findings_archive.md'",
+          "counts_by_severity": {
+            "critical": "integer", "high": "integer", "medium": "integer",
+            "low": "integer", "info": "integer", "suppressed": "integer"
+          },
           "errors": ["string"]
         }
       }
