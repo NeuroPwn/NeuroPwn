@@ -1,0 +1,9 @@
+{
+  "runtime_root": "/absolute/path/to/approved-assets",
+  "generation": "generation-b747fcf853394b39a6ea2115b700f249",
+  "expected_manifest_sha256": "f6a7eeec9b40982f9bf3f3567a6d6f0f8f18263f440ccdfa2ba576b7e3935be5",
+  "expected_active_pointer_sha256": "75af027e49ce700a5ce10dc8e0f1ac8193d50e2e79b3f63e8c904c9f0bf36830",
+  "startup_timeout_seconds": 600,
+  "mode": "PRODUCTION_DEFAULTS_READ_ONLY",
+  "experimental_options": false
+}

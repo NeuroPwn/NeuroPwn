@@ -1,0 +1,26 @@
+{
+  "delivery_root": "/absolute/path/to/approved-assets",
+  "runtime_config": "/absolute/path/to/approved-assets/config/runtime.json",
+  "host_python": "/absolute/path/to/python",
+  "api_additions": "/absolute/path/to/existing-api-packages",
+  "private_directory": "/absolute/path/to/restricted-credentials",
+  "state_directory": "/absolute/path/to/writable-service-state",
+  "port": 8765,
+  "tailscale_https_port": 8443,
+  "active_generation": "generation-b747fcf853394b39a6ea2115b700f249",
+  "limits": {
+    "workers": 2,
+    "queue": 4,
+    "admission_seconds": 5,
+    "execution_seconds": 30,
+    "body_seconds": 5,
+    "response_bytes": 4194304,
+    "rate_per_minute": 60,
+    "burst": 10
+  },
+  "expected_runtime_config_sha256": "REPLACE_WITH_REVIEWED_SHA256",
+  "expected_contract_sha256": "REPLACE_WITH_REVIEWED_SHA256",
+  "expected_asset_manifest_sha256": "REPLACE_WITH_REVIEWED_SHA256",
+  "expected_original_adapter_sha256": "REPLACE_WITH_REVIEWED_SHA256",
+  "expected_source_manifest_sha256": "REPLACE_WITH_OWNER_REVIEWED_SOURCE_MANIFEST_SHA256"
+}

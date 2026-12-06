@@ -1,0 +1,3 @@
+# These approved source manifests are byte-hashed by the prepared registry chain.
+prepared_approval.json -text
+prepared_sources.json -text

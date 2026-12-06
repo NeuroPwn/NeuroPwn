@@ -1,0 +1,4 @@
+# Preserve only our byte-pinned CRLF modules. Team legacy modules inherit root rules.
+_runtime.py -text
+contracts.py -text
+server.py -text

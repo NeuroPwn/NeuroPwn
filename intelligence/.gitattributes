@@ -1,0 +1,3 @@
+# Keep the reviewed native Python bytes used by the source-integrity manifest.
+# This directory contains our added backend, not existing Team source.
+*.py -text

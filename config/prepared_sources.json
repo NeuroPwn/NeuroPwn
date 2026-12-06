@@ -1,0 +1,1545 @@
+{
+  "schema_version": 1,
+  "provenance": "Frozen FINAL_HANDOVER source, revision and license manifests; no network acquisition authorized",
+  "sources": [
+    {
+      "source_id": "arxiv_2110_01005",
+      "enabled": true,
+      "canonical_url": "https://arxiv.org/abs/2110.01005",
+      "allowed_hosts": [],
+      "revision": "2110.01005:7e9738668fea52c7",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "arXiv:2110.01005 Authors (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_2_community",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "arxiv_2404_14246",
+      "enabled": true,
+      "canonical_url": "https://arxiv.org/abs/2404.14246",
+      "allowed_hosts": [],
+      "revision": "2404.14246:daa3a11bce0bc633",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "arXiv:2404.14246 Authors (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_2_community",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "arxiv_2407_18858",
+      "enabled": true,
+      "canonical_url": "https://arxiv.org/abs/2407.18858",
+      "allowed_hosts": [],
+      "revision": "2407.18858:6a77f833d7209da5",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "arXiv:2407.18858 Authors (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_2_community",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "arxiv_2504_11126",
+      "enabled": true,
+      "canonical_url": "https://arxiv.org/abs/2504.11126",
+      "allowed_hosts": [],
+      "revision": "2504.11126:2af75f852dc6708d",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "arXiv:2504.11126 Authors (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_2_community",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "arxiv_2507_16870",
+      "enabled": true,
+      "canonical_url": "https://arxiv.org/abs/2507.16870",
+      "allowed_hosts": [],
+      "revision": "2507.16870:dc0bcc07bfae1945",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "arXiv:2507.16870 Authors (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_2_community",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "arxiv_2601_22196",
+      "enabled": true,
+      "canonical_url": "https://arxiv.org/abs/2601.22196",
+      "allowed_hosts": [],
+      "revision": "2601.22196:5b7de65362e255ca",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "arXiv:2601.22196 Authors (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_2_community",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "arxiv_2605_11671",
+      "enabled": true,
+      "canonical_url": "https://arxiv.org/abs/2605.11671",
+      "allowed_hosts": [],
+      "revision": "2605.11671:f1477b5bd5f5551e",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "arXiv:2605.11671 Authors (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_2_community",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "arxiv_2605_22119",
+      "enabled": true,
+      "canonical_url": "https://arxiv.org/abs/2605.22119",
+      "allowed_hosts": [],
+      "revision": "2605.22119:92aba2483c020ebf",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "arXiv:2605.22119 Authors (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_2_community",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "asvs",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/ASVS/621f8e2cce5c2eabaf626d4f3608585938fa1831/5.0/en/0x10-V1-Encoding-and-Sanitization.md",
+      "allowed_hosts": [],
+      "revision": "621f8e2cce5c2eabaf626d4f3608585938fa1831",
+      "license_url": "https://github.com/OWASP/ASVS/blob/master/LICENSE.md",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "attack",
+      "enabled": true,
+      "canonical_url": "https://attack.mitre.org/mitigations/T1174",
+      "allowed_hosts": [],
+      "revision": "a8db2f52eb933c9c99060c123e088b3326d3a607",
+      "license_url": "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/LICENSE.txt",
+      "license_review": "reviewed",
+      "license": "MITRE-ATTACK-terms",
+      "attribution": "The MITRE Corporation; MITRE ATT&CK",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "MITRE-ATTACK-terms"
+      ]
+    },
+    {
+      "source_id": "capec",
+      "enabled": true,
+      "canonical_url": "https://capec.mitre.org/data/definitions/1.html",
+      "allowed_hosts": [],
+      "revision": "v3.9:70279a2dff0cb0ad",
+      "license_url": "https://capec.mitre.org/about/termsofuse.html",
+      "license_review": "reviewed",
+      "license": "CAPEC-terms",
+      "attribution": "MITRE Corporation; Common Attack Pattern Enumeration and Classification",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CAPEC-terms"
+      ]
+    },
+    {
+      "source_id": "cheatsheets",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/CheatSheetSeries/ae37cc55f75174fbe9c6b59024466cb4c67d1d6b/cheatsheets/AI-Powered_Advertising_Systems_Security_Cheat_Sheet.md",
+      "allowed_hosts": [],
+      "revision": "ae37cc55f75174fbe9c6b59024466cb4c67d1d6b",
+      "license_url": "https://github.com/OWASP/CheatSheetSeries/blob/master/LICENSE.md",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "cisa_csaf",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/cisagov/CSAF/e0cb4058c4d9702bf9530ece81da208e39eb1ded/csaf_files/IT/white/2025/va-25-017-01.json",
+      "allowed_hosts": [],
+      "revision": "e0cb4058c4d9702bf9530ece81da208e39eb1ded",
+      "license_url": "https://github.com/cisagov/CSAF/blob/develop/LICENSE",
+      "license_review": "reviewed",
+      "license": "MIT / Public Domain",
+      "attribution": "Cybersecurity and Infrastructure Security Agency (CISA / cisagov/CSAF, MIT)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "MIT / Public Domain"
+      ]
+    },
+    {
+      "source_id": "cncf_security_whitepaper",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/cncf/tag-security/5fb87f474808e02e7786d7c5548e65ffc1a6e29e/community/publications/supply-chain-security-tools/securing-artifacts.md",
+      "allowed_hosts": [],
+      "revision": "5fb87f474808e02e7786d7c5548e65ffc1a6e29e",
+      "license_url": "https://github.com/cncf/tag-security/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "CNCF TAG Security (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "ctid_mappings_explorer",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/center-for-threat-informed-defense/mappings-explorer/69c2e8e00661c965a757d59428b7cf2de5a74523/mappings/aws/attack-16.1/aws-12.12.2024/enterprise/aws-12.12.2024_attack-16.1-enterprise.json",
+      "allowed_hosts": [],
+      "revision": "69c2e8e00661c965a757d59428b7cf2de5a74523",
+      "license_url": "https://github.com/center-for-threat-informed-defense/mappings-explorer/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "Apache-2.0",
+      "attribution": "Center for Threat-Informed Defense (Apache-2.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "Apache-2.0"
+      ]
+    },
+    {
+      "source_id": "cwe",
+      "enabled": true,
+      "canonical_url": "https://cwe.mitre.org/data/definitions/1004.html",
+      "allowed_hosts": [],
+      "revision": "v5.0:bcda44c9abf61ff9",
+      "license_url": "https://cwe.mitre.org/about/termsofuse.html",
+      "license_review": "reviewed",
+      "license": "CWE-terms",
+      "attribution": "MITRE Corporation; Common Weakness Enumeration",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CWE-terms"
+      ]
+    },
+    {
+      "source_id": "debian_handbook",
+      "enabled": true,
+      "canonical_url": "https://debian-handbook.info/browse/stable/sect.securing-services.html",
+      "allowed_hosts": [],
+      "revision": "e270a04f621a681c6c1e16b9ee965967186e02ef",
+      "license_url": "https://debian-handbook.info/",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-3.0 OR GPL-2.0+",
+      "attribution": "Rapha\u00ebl Hertzog and Roland Mas (Debian Administrator's Handbook, CC-BY-SA-3.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-3.0 OR GPL-2.0+"
+      ]
+    },
+    {
+      "source_id": "django_docs",
+      "enabled": true,
+      "canonical_url": "https://docs.djangoproject.com/en/stable/howto/deployment/checklist/",
+      "allowed_hosts": [],
+      "revision": "5b0c26e7f6165433e212b27939e6e7940e0eb471",
+      "license_url": "https://github.com/django/django/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "BSD-3-Clause",
+      "attribution": "Django Software Foundation (BSD-3-Clause)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "BSD-3-Clause"
+      ]
+    },
+    {
+      "source_id": "docker_docs",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/docker/docs/12deae494430e7770c2de3b105ffe5db8e9d9947/content/manuals/engine/security/_index.md",
+      "allowed_hosts": [],
+      "revision": "12deae494430e7770c2de3b105ffe5db8e9d9947",
+      "license_url": "https://github.com/docker/docs/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "Apache-2.0",
+      "attribution": "Docker, Inc. (Apache-2.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "Apache-2.0"
+      ]
+    },
+    {
+      "source_id": "freebsd_doc",
+      "enabled": true,
+      "canonical_url": "https://docs.freebsd.org/en/books/handbook/firewalls/",
+      "allowed_hosts": [],
+      "revision": "e833951ec9b3e5b19e33b3665bbd116383e21b2a",
+      "license_url": "https://www.freebsd.org/copyright/freebsd-doc-license/",
+      "license_review": "reviewed",
+      "license": "FreeBSD-DOC",
+      "attribution": "The FreeBSD Documentation Project (FreeBSD Documentation License)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "FreeBSD-DOC"
+      ]
+    },
+    {
+      "source_id": "google_bsrs_check",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/google/building-secure-and-reliable-systems/2a2ae3e0d4dbd288f9862ed47194f5b1b1ed7c3c/raw/appa.html",
+      "allowed_hosts": [],
+      "revision": "2a2ae3e0d4dbd288f9862ed47194f5b1b1ed7c3c",
+      "license_url": "https://github.com/google/building-secure-and-reliable-systems/blob/master/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "Google LLC / O'Reilly Media (Building Secure and Reliable Systems, CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "google_security_research",
+      "enabled": true,
+      "canonical_url": "https://github.com/google/security-research/security/advisories/GHSA-7g3h-59cw-27vf",
+      "allowed_hosts": [],
+      "revision": "GHSA-7g3h-59cw-27vf:2026-11-17",
+      "license_url": "https://github.com/google/security-research/blob/master/LICENSE",
+      "license_review": "reviewed",
+      "license": "Apache-2.0",
+      "attribution": "Google LLC (google/security-research, Apache-2.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "Apache-2.0"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_4120",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc4120",
+      "allowed_hosts": [],
+      "revision": "RFC-4120:368d3cd1a4248e36",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 4120 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_4251",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc4251",
+      "allowed_hosts": [],
+      "revision": "RFC-4251:23a5052796d29edc",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 4251 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_5280",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc5280",
+      "allowed_hosts": [],
+      "revision": "RFC-5280:a2f2628c0a83b873",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 5280 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_6265",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc6265",
+      "allowed_hosts": [],
+      "revision": "RFC-6265:dc4177094813e85a",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 6265 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_6749",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc6749",
+      "allowed_hosts": [],
+      "revision": "RFC-6749:f204fc8661d6c92d",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 6749 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_6797",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc6797",
+      "allowed_hosts": [],
+      "revision": "RFC-6797:7cefa03f77547532",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 6797 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_7515",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc7515",
+      "allowed_hosts": [],
+      "revision": "RFC-7515:ecbf84674118e625",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 7515 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_7516",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc7516",
+      "allowed_hosts": [],
+      "revision": "RFC-7516:722cfcddc15f58e7",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 7516 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_7519",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc7519",
+      "allowed_hosts": [],
+      "revision": "RFC-7519:fecd930e9ccf2276",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 7519 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_7636",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc7636",
+      "allowed_hosts": [],
+      "revision": "RFC-7636:1972e5d81cbaba70",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 7636 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_8446",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc8446",
+      "allowed_hosts": [],
+      "revision": "RFC-8446:47871bc8820a2c3b",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 8446 verbatim excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_8705",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc8705.html",
+      "allowed_hosts": [],
+      "revision": "RFC-8705:bbe1d44be0bb90bd",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 8705 verbatim unmodified excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_9110",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc9110.html",
+      "allowed_hosts": [],
+      "revision": "RFC-9110:09ec9ad4d1664623",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 9110 verbatim unmodified excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_9116",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc9116.html",
+      "allowed_hosts": [],
+      "revision": "RFC-9116:5e708ae33b96adef",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 9116 verbatim unmodified excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_9364",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc9364.html",
+      "allowed_hosts": [],
+      "revision": "RFC-9364:0bd11109cdbd4e13",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 9364 verbatim unmodified excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_9449",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc9449.html",
+      "allowed_hosts": [],
+      "revision": "RFC-9449:58877de3e8c7a42f",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 9449 verbatim unmodified excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "ietf_rfc_9700",
+      "enabled": true,
+      "canonical_url": "https://www.rfc-editor.org/rfc/rfc9700.html",
+      "allowed_hosts": [],
+      "revision": "RFC-9700:ff43a8606ee54f90",
+      "license_url": "https://trustee.ietf.org/license-info",
+      "license_review": "reviewed",
+      "license": "IETF-Trust-TLP (BCP 78)",
+      "attribution": "IETF Trust / RFC 9700 verbatim unmodified excerpt (BCP 78)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "IETF-Trust-TLP (BCP 78)"
+      ]
+    },
+    {
+      "source_id": "k8s_docs",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/kubernetes/website/ae19af640ad446a7d50bc3ef19fb6fca3337aa4e/content/en/docs/concepts/security/_index.md",
+      "allowed_hosts": [],
+      "revision": "ae19af640ad446a7d50bc3ef19fb6fca3337aa4e",
+      "license_url": "https://github.com/kubernetes/website/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "Kubernetes Authors (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "mitre_atlas",
+      "enabled": true,
+      "canonical_url": "https://atlas.mitre.org/studies/AML.CS0000",
+      "allowed_hosts": [],
+      "revision": "1d789c03d4a76db50bad63c0cd7a1a7e79e23e0e",
+      "license_url": "https://github.com/mitre-atlas/atlas-data",
+      "license_review": "reviewed",
+      "license": "Apache-2.0 / MITRE-ATLAS-terms",
+      "attribution": "MITRE Corporation (MITRE ATLAS)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "Apache-2.0 / MITRE-ATLAS-terms"
+      ]
+    },
+    {
+      "source_id": "mitre_car",
+      "enabled": true,
+      "canonical_url": "https://car.mitre.org/analytics/CAR-2013-01-002/",
+      "allowed_hosts": [],
+      "revision": "1b922fe1527d956e222a99473472e594f10f610b",
+      "license_url": "https://github.com/mitre-attack/car/blob/master/LICENSE",
+      "license_review": "reviewed",
+      "license": "Apache-2.0",
+      "attribution": "The MITRE Corporation (Apache-2.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "Apache-2.0"
+      ]
+    },
+    {
+      "source_id": "mitre_d3fend",
+      "enabled": true,
+      "canonical_url": "https://d3fend.mitre.org/technique/d3f/ANN-basedClustering",
+      "allowed_hosts": [],
+      "revision": "e1546d432c6aa64d",
+      "license_url": "https://github.com/d3fend/d3fend-ontology/blob/develop/LICENSE",
+      "license_review": "reviewed",
+      "license": "MIT / MITRE-D3FEND-Attribution",
+      "attribution": "MITRE Corporation (MITRE D3FEND Ontology)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "MIT / MITRE-D3FEND-Attribution"
+      ]
+    },
+    {
+      "source_id": "ms_entra_docs",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/MicrosoftDocs/entra-docs/6c0657b361d897c592a7d371ee23ec1b5048b712/docs/identity/authentication/accessibility/authentication-methods-accessibility.md",
+      "allowed_hosts": [],
+      "revision": "6c0657b361d897c592a7d371ee23ec1b5048b712",
+      "license_url": "https://github.com/MicrosoftDocs/entra-docs/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0 / MIT",
+      "attribution": "Microsoft Corporation (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0 / MIT"
+      ]
+    },
+    {
+      "source_id": "ms_windowsserverdocs",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/MicrosoftDocs/windowsserverdocs/b640f2cf0c08a765e9281dca814d7e3f379e5a52/WindowsServerDocs/identity/ad-ds/manage/AD-DS-Simplified-Administration.md",
+      "allowed_hosts": [],
+      "revision": "b640f2cf0c08a765e9281dca814d7e3f379e5a52",
+      "license_url": "https://github.com/MicrosoftDocs/windowsserverdocs/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0 / MIT",
+      "attribution": "Microsoft Corporation (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0 / MIT"
+      ]
+    },
+    {
+      "source_id": "nakov_practical_crypto",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/nakov/Practical-Cryptography-for-Developers-Book/85a0bfbb0d66b2f87029b08ae5387da2c94cf3cd/README.md",
+      "allowed_hosts": [],
+      "revision": "85a0bfbb0d66b2f87029b08ae5387da2c94cf3cd",
+      "license_url": "https://github.com/nakov/Practical-Cryptography-for-Developers-Book/blob/master/LICENSE",
+      "license_review": "reviewed",
+      "license": "MIT",
+      "attribution": "Svetlin Nakov (MIT)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "MIT"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_115",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-115.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_115:58e5ed41e5c8ca34",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_115)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_123",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-123.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_123:182ae5d23011108f",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_123)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_160v1r1",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-160v1r1.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_160v1r1:eced250e47e54269",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_160v1r1)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_175Br1",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-175Br1.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_175Br1:715d140154622ff0",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_175Br1)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_190",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-190.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_190:0ebad52c4a3aba97",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_190)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_204",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-204.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_204:25412c860165e5ee",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_204)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_204A",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-204A.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_204A:823db628e007a61e",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_204A)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_204B",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-204B.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_204B:e41e391641e603af",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_204B)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_204C",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-204C.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_204C:d51133dc55a80499",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_204C)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_204D",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-204D.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_204D:74e404d98c9dd747",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_204D)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_207",
+      "enabled": true,
+      "canonical_url": "https://doi.org/10.6028/NIST.SP.800-207",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_207:0290d6ece2487428",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_207)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_218",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-218.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_218:617746e553a9e2da",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_218)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_41r1",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-41r1.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_41r1:06642409a8f0dcc9",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_41r1)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_52r2",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-52r2.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_52r2:f9a4dbb9cc6ac677",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_52r2)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_53_oscal",
+      "enabled": true,
+      "canonical_url": "https://csrc.nist.gov/projects/csrc/sp800-53/rev5/controls/ac-1",
+      "allowed_hosts": [],
+      "revision": "f0de6d8d8c059d374f15e0ae07508d82e370fc1d",
+      "license_url": "https://github.com/usnistgov/oscal-content/blob/main/LICENSE.md",
+      "license_review": "reviewed",
+      "license": "CC0-1.0 / 17 U.S.C. 105",
+      "attribution": "U.S. Government / NIST Public Domain (17 U.S.C. 105)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC0-1.0 / 17 U.S.C. 105"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_63A_4",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63a-4.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_63A_4:f83654182f0b012f",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "U.S. Government / NIST Public Domain (nist_sp_800_63A_4)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_63B_4",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63b-4.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_63B_4:d9ab89576b5ae2cf",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "U.S. Government / NIST Public Domain (nist_sp_800_63B_4)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_63C_4",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63c-4.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_63C_4:dce901711d044dcd",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "U.S. Government / NIST Public Domain (nist_sp_800_63C_4)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_63_4",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63-4.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_63_4:2f5b107de218a0fc",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "U.S. Government / NIST Public Domain (nist_sp_800_63_4)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "nist_sp_800_82r3",
+      "enabled": true,
+      "canonical_url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-82r3.pdf",
+      "allowed_hosts": [],
+      "revision": "nist_sp_800_82r3:608f554514d38185",
+      "license_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "license_review": "reviewed",
+      "license": "17 U.S.C. 105 / Public Domain",
+      "attribution": "NIST Public Domain (nist_sp_800_82r3)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "17 U.S.C. 105 / Public Domain"
+      ]
+    },
+    {
+      "source_id": "owasp_api_top10",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/API-Security/33cea37b2ffde3e2e62f6b5d79a029a22a846633/editions/2023/en/0x00-header.md",
+      "allowed_hosts": [],
+      "revision": "33cea37b2ffde3e2e62f6b5d79a029a22a846633",
+      "license_url": "https://github.com/OWASP/API-Security/blob/master/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "owasp_codereview",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/www-project-code-review-guide/a3130f6bc1443bbd7d1c47f533d0ab318f3b0638/current/acknowledgements.md",
+      "allowed_hosts": [],
+      "revision": "a3130f6bc1443bbd7d1c47f533d0ab318f3b0638",
+      "license_url": "https://github.com/OWASP/www-project-code-review-guide/blob/master/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "owasp_devguide",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/DevGuide/746e186a68a4438234eeb0fd9d7040440ac6dde0/docs/en/02-foundations/01-security-fundamentals.md",
+      "allowed_hosts": [],
+      "revision": "746e186a68a4438234eeb0fd9d7040440ac6dde0",
+      "license_url": "https://github.com/OWASP/DevGuide/blob/main/LICENSE.md",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "owasp_llm_top10",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/www-project-top-10-for-large-language-model-applications/99f4395589bdbd120ae961f9cd179e79d7f9b27f/2_0_vulns/LLM00_Preface.md",
+      "allowed_hosts": [],
+      "revision": "99f4395589bdbd120ae961f9cd179e79d7f9b27f",
+      "license_url": "https://github.com/OWASP/www-project-top-10-for-large-language-model-applications/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP GenAI Security Project (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "owasp_mastg",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/owasp-mastg/607eca3f7a2d668ed8a8c5a263a3f7e213565369/Document/0x01-Foreword.md",
+      "allowed_hosts": [],
+      "revision": "607eca3f7a2d668ed8a8c5a263a3f7e213565369",
+      "license_url": "https://github.com/OWASP/owasp-mastg/blob/master/LICENSE.md",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "owasp_masvs",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/owasp-masvs/bbe226fd17e6dab51927f392936deef31c816423/Document/01-Foreword.md",
+      "allowed_hosts": [],
+      "revision": "bbe226fd17e6dab51927f392936deef31c816423",
+      "license_url": "https://github.com/OWASP/owasp-masvs/blob/master/LICENSE.md",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "owasp_opencre",
+      "enabled": true,
+      "canonical_url": "https://www.opencre.org/cre/546-564",
+      "allowed_hosts": [],
+      "revision": "bee2d691c753a7c0",
+      "license_url": "https://github.com/OWASP/OpenCRE/blob/main/LICENSE.txt",
+      "license_review": "reviewed",
+      "license": "CC0-1.0",
+      "attribution": "OWASP Foundation (OpenCRE, CC0-1.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC0-1.0"
+      ]
+    },
+    {
+      "source_id": "owasp_samm_core",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/owaspsamm/core/bc2b5474ab248effbc357c389bec372b0f5e200f/model/activities/D-SA-1-A.yml",
+      "allowed_hosts": [],
+      "revision": "bc2b5474ab248effbc357c389bec372b0f5e200f",
+      "license_url": "https://github.com/owaspsamm/core/blob/main/LICENSE.md",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (SAMM, CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "owasp_secure_coding_practices",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/www-project-secure-coding-practices-quick-reference-guide/a643255efc757550aad846e6ddf2d905220795ed/stable-en/01-introduction/05-introduction.md",
+      "allowed_hosts": [],
+      "revision": "a643255efc757550aad846e6ddf2d905220795ed",
+      "license_url": "https://github.com/OWASP/www-project-secure-coding-practices-quick-reference-guide/blob/master/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "owasp_threat_modeling_playbook",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/threat-modeling-playbook/a9ca8d1aaaea232da66d1d40b76034b76998b681/playbook/1. Introduction.md",
+      "allowed_hosts": [],
+      "revision": "a9ca8d1aaaea232da66d1d40b76034b76998b681",
+      "license_url": "https://github.com/OWASP/threat-modeling-playbook/blob/master/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "owasp_top10",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/Top10/3a31f35346c3f4e90f350395124382fa53af2afe/2021/docs/en/0x01_2021-about-owasp.md",
+      "allowed_hosts": [],
+      "revision": "3a31f35346c3f4e90f350395124382fa53af2afe",
+      "license_url": "https://github.com/OWASP/Top10/blob/master/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation (CC-BY-SA-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    },
+    {
+      "source_id": "sbom_openvex",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/openvex/spec/93139bd2c65390b504e47f82f11c50451289f93a/OPENVEX-SPEC.md",
+      "allowed_hosts": [],
+      "revision": "93139bd2c65390b504e47f82f11c50451289f93a",
+      "license_url": "https://github.com/openvex/spec/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "Apache-2.0",
+      "attribution": "OpenVEX Contributors (Apache-2.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "Apache-2.0"
+      ]
+    },
+    {
+      "source_id": "sbom_purl",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/package-url/purl-spec/37802b53d9d4172e143ddaf1832eee4f0b415037/README.md",
+      "allowed_hosts": [],
+      "revision": "37802b53d9d4172e143ddaf1832eee4f0b415037",
+      "license_url": "https://github.com/package-url/purl-spec/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "MIT",
+      "attribution": "Package URL Authors (MIT)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "MIT"
+      ]
+    },
+    {
+      "source_id": "trailofbits_testing_handbook",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/trailofbits/testing-handbook/768209e84e800c10ce5884e82b69e02a4e3a0aa9/content/docs/crypto/constant_time_tool/Dudect.md",
+      "allowed_hosts": [],
+      "revision": "768209e84e800c10ce5884e82b69e02a4e3a0aa9",
+      "license_url": "https://github.com/trailofbits/testing-handbook/blob/main/LICENSE",
+      "license_review": "reviewed",
+      "license": "CC-BY-4.0",
+      "attribution": "Trail of Bits (CC-BY-4.0)",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-4.0"
+      ]
+    },
+    {
+      "source_id": "wstg",
+      "enabled": true,
+      "canonical_url": "https://raw.githubusercontent.com/OWASP/wstg/dd33419e10edb22b78d89325a6c2aad9f184e3a2/document/0-Foreword/README.md",
+      "allowed_hosts": [],
+      "revision": "dd33419e10edb22b78d89325a6c2aad9f184e3a2",
+      "license_url": "https://github.com/OWASP/wstg/blob/master/LICENSE.txt",
+      "license_review": "reviewed",
+      "license": "CC-BY-SA-4.0",
+      "attribution": "OWASP Foundation and WSTG contributors; retain attribution and share-alike for adapted text",
+      "size_limit": 104857600,
+      "parser": "prepared_jsonl",
+      "update_policy": "immutable-offline-prepared",
+      "trust_tier": "tier_1_authoritative",
+      "storage_role": "knowledge",
+      "document_licenses": [
+        "CC-BY-SA-4.0"
+      ]
+    }
+  ]
+}

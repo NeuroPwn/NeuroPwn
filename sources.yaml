@@ -1,0 +1,284 @@
+schema_version: 1
+prepared_source_registry: config/prepared_sources.json
+prepared_source_approval: config/prepared_approval.json
+prepared_source_approval_sha256: fb4fdde89396c01c39499b7f696d6576cad113998c49585360f4cf31509ef2cb
+limits:
+  download_bytes: 10737418240
+  disk_bytes: 34359738368
+  smoke_download_bytes: 33554432
+  max_cves: 100
+  max_documents: 100
+  workers: 2
+  requests_per_second: 2
+  timeout_seconds: 30
+  retries: 3
+  archive_unpacked_bytes: 536870912
+  cve_json_member_bytes: 8388608
+  max_document_bytes: 1048576
+  parser_seconds: 30
+  embedding_batch: 16
+sources:
+  - source_id: fixture
+    enabled: true
+    canonical_url: https://example.invalid/neuropwn-synthetic-fixtures
+    allowed_hosts: []
+    revision: fixture-v1
+    license_url: https://creativecommons.org/publicdomain/zero/1.0/
+    license_review: reviewed
+    license: CC0-1.0
+    attribution: NeuroPwn synthetic acceptance fixtures; not source facts
+    size_limit: 1048576
+    parser: fixture
+    update_policy: immutable-local-fixture
+    trust_tier: tier_3_unverified
+  - source_id: cve
+    enabled: true
+    canonical_url: https://github.com/CVEProject/cvelistV5
+    allowed_hosts: [api.github.com, raw.githubusercontent.com, github.com, release-assets.githubusercontent.com, objects.githubusercontent.com]
+    revision: null
+    license_url: https://www.cve.org/Legal/TermsOfUse
+    license_review: reviewed
+    license: CVE-TOU
+    attribution: CVE Program; MITRE Corporation; per-record CNA and ADP attribution
+    size_limit: 2147483648
+    unpacked_size_limit: 6442450944
+    parser: cve5
+    update_policy: official-release-and-delta
+    trust_tier: tier_1_authoritative
+  - source_id: nvd
+    enabled: true
+    canonical_url: https://nvd.nist.gov/vuln/data-feeds
+    allowed_hosts: [nvd.nist.gov, services.nvd.nist.gov]
+    revision: null
+    license_url: https://nvd.nist.gov/developers/terms-of-use
+    license_review: reviewed
+    license: NVD-API-TOU
+    attribution: This product uses the NVD API but is not endorsed or certified by the NVD. Original source values retained; normalized projections are local analyses.
+    size_limit: 536870912
+    unpacked_size_limit: 1073741824
+    parser: nvd2
+    update_policy: exact-api-records
+    trust_tier: tier_1_authoritative
+  - source_id: cwe
+    enabled: true
+    canonical_url: https://cwe.mitre.org/data/downloads.html
+    allowed_hosts: [cwe.mitre.org]
+    revision: null
+    license_url: https://cwe.mitre.org/about/termsofuse.html
+    license_review: reviewed
+    license: CWE-terms
+    attribution: MITRE Corporation; Common Weakness Enumeration
+    size_limit: 67108864
+    parser: cwe_xml
+    update_policy: versioned-xml
+    trust_tier: tier_1_authoritative
+  - source_id: kev
+    enabled: true
+    canonical_url: https://github.com/cisagov/kev-data
+    allowed_hosts: [api.github.com, raw.githubusercontent.com]
+    revision: null
+    license_url: https://github.com/cisagov/kev-data/blob/develop/LICENSE
+    license_review: reviewed
+    license: CC0-1.0
+    attribution: Cybersecurity and Infrastructure Security Agency
+    size_limit: 16777216
+    parser: kev
+    update_policy: pinned-commit-json
+    trust_tier: tier_1_authoritative
+  - source_id: cheatsheets
+    enabled: true
+    canonical_url: https://github.com/OWASP/CheatSheetSeries
+    allowed_hosts: [api.github.com, raw.githubusercontent.com]
+    revision: null
+    license_url: https://github.com/OWASP/CheatSheetSeries/blob/master/LICENSE.md
+    license_review: reviewed
+    license: CC-BY-SA-4.0
+    attribution: OWASP Foundation and Cheat Sheet Series contributors; retain attribution and share-alike for adapted text
+    size_limit: 16777216
+    parser: markdown
+    update_policy: pinned-commit-selected-files
+    trust_tier: tier_1_authoritative
+  - source_id: asvs
+    enabled: true
+    canonical_url: https://github.com/OWASP/ASVS
+    allowed_hosts: [api.github.com, raw.githubusercontent.com]
+    revision: null
+    license_url: https://github.com/OWASP/ASVS/blob/master/LICENSE.md
+    license_review: reviewed
+    license: CC-BY-SA-4.0
+    attribution: OWASP Foundation and ASVS contributors; retain attribution and share-alike for adapted text
+    size_limit: 16777216
+    parser: markdown
+    update_policy: pinned-release-selected-files
+    trust_tier: tier_1_authoritative
+  - source_id: wstg
+    enabled: false
+    canonical_url: https://github.com/OWASP/wstg
+    allowed_hosts: [api.github.com, raw.githubusercontent.com]
+    revision: null
+    license_url: https://github.com/OWASP/wstg/blob/v4.2/LICENSE
+    license_review: reviewed
+    license: CC-BY-SA-4.0
+    attribution: OWASP Foundation and WSTG contributors; retain attribution and share-alike for adapted text
+    size_limit: 16777216
+    parser: markdown
+    update_policy: pinned-release-conceptual-only
+    trust_tier: tier_1_authoritative
+  - source_id: capec
+    enabled: false
+    canonical_url: https://capec.mitre.org/data/downloads.html
+    allowed_hosts: [capec.mitre.org]
+    revision: null
+    license_url: https://capec.mitre.org/about/termsofuse.html
+    license_review: reviewed
+    license: CAPEC-terms
+    attribution: MITRE Corporation; Common Attack Pattern Enumeration and Classification
+    size_limit: 67108864
+    parser: capec_xml
+    update_policy: versioned-xml-optional
+    trust_tier: tier_1_authoritative
+  - source_id: attack
+    enabled: false
+    canonical_url: https://github.com/mitre-attack/attack-stix-data
+    allowed_hosts: [api.github.com, raw.githubusercontent.com]
+    revision: null
+    license_url: https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/LICENSE.txt
+    license_review: reviewed
+    license: MITRE-ATTACK-terms
+    attribution: The MITRE Corporation; MITRE ATT&CK
+    size_limit: 134217728
+    parser: attack_stix
+    update_policy: pinned-stix-bundle-optional
+    trust_tier: tier_1_authoritative
+  - source_id: epss
+    enabled: false
+    canonical_url: https://www.first.org/epss/data
+    allowed_hosts: [epss.empiricalsecurity.com, epss.cyentia.com, www.first.org]
+    revision: null
+    license_url: https://www.first.org/epss/data
+    license_review: reviewed
+    license: FIRST-EPSS-terms
+    attribution: FIRST.Org Exploit Prediction Scoring System (probability score, not proof of exposure)
+    size_limit: 134217728
+    parser: epss_csv
+    update_policy: daily-csv-snapshot
+    trust_tier: tier_1_authoritative
+  - source_id: cpe_dict
+    enabled: false
+    canonical_url: https://nvd.nist.gov/products/cpe
+    allowed_hosts: [nvd.nist.gov]
+    revision: null
+    license_url: https://nvd.nist.gov/developers/terms-of-use
+    license_review: reviewed
+    license: NVD-API-TOU
+    attribution: NIST NVD Official CPE Dictionary
+    size_limit: 268435456
+    unpacked_size_limit: 1610612736
+    parser: cpe_xml
+    update_policy: optional-dictionary-xml
+    trust_tier: tier_1_authoritative
+  - source_id: cpe_match
+    enabled: false
+    canonical_url: https://nvd.nist.gov/vuln/data-feeds
+    allowed_hosts: [nvd.nist.gov]
+    revision: null
+    license_url: https://nvd.nist.gov/developers/terms-of-use
+    license_review: reviewed
+    license: NVD-API-TOU
+    attribution: NIST NVD Official CPE Match Criteria
+    size_limit: 1073741824
+    unpacked_size_limit: 5368709120
+    parser: cpe_match
+    update_policy: optional-match-feed
+    trust_tier: tier_1_authoritative
+  - source_id: osv
+    enabled: false
+    canonical_url: https://google.github.io/osv.dev/data/
+    allowed_hosts: [osv-vulnerabilities.storage.googleapis.com, api.osv.dev, raw.githubusercontent.com, api.github.com]
+    revision: null
+    license_url: https://google.github.io/osv.dev/data/
+    license_review: reviewed
+    license: CC-BY-4.0 (selected PYSEC records only)
+    attribution: Per upstream advisory source
+    size_limit: 134217728
+    parser: osv
+    update_policy: optional-ecosystem-export
+    trust_tier: tier_1_authoritative
+  - source_id: ghsa
+    enabled: false
+    canonical_url: https://github.com/github/advisory-database
+    allowed_hosts: [api.github.com, raw.githubusercontent.com, github.com]
+    revision: null
+    license_url: https://github.com/github/advisory-database/blob/main/LICENSE.md
+    license_review: reviewed
+    license: CC-BY-4.0
+    attribution: GitHub Advisory Database and upstream advisory authors
+    size_limit: 268435456
+    parser: osv
+    update_policy: optional-pinned-snapshot
+    trust_tier: tier_1_authoritative
+  - source_id: tool_docs
+    enabled: false
+    canonical_url: https://example.invalid/approved-official-tool-docs
+    allowed_hosts: []
+    revision: null
+    license_url: https://example.invalid/license
+    license_review: pending
+    license: null
+    attribution: Approved official security tool documentation for passive output interpretation only
+    size_limit: 16777216
+    parser: markdown
+    update_policy: manual-local-reviewed-only
+    trust_tier: tier_1_authoritative
+  - source_id: exploitdb
+    enabled: false
+    canonical_url: https://gitlab.com/exploit-database/exploitdb
+    allowed_hosts: [gitlab.com]
+    revision: null
+    license_url: https://www.exploit-db.com/about
+    license_review: pending
+    license: GPL-2.0
+    attribution: Exploit-DB descriptive metadata only (executable PoCs and paths stripped)
+    size_limit: 67108864
+    parser: community_metadata
+    update_policy: optional-community-metadata-only
+    trust_tier: tier_2_community
+  - source_id: payloadsallthethings
+    enabled: false
+    canonical_url: https://github.com/swisskyrepo/PayloadsAllTheThings
+    allowed_hosts: [api.github.com, raw.githubusercontent.com]
+    revision: null
+    license_url: https://github.com/swisskyrepo/PayloadsAllTheThings/blob/master/LICENSE
+    license_review: pending
+    license: MIT
+    attribution: PayloadsAllTheThings descriptive context only (payloads and exploit code stripped)
+    size_limit: 33554432
+    parser: community_metadata
+    update_policy: optional-community-metadata-only
+    trust_tier: tier_2_community
+  - source_id: hacktricks
+    enabled: false
+    canonical_url: https://github.com/HackTricks-wiki/hacktricks
+    allowed_hosts: [api.github.com, raw.githubusercontent.com]
+    revision: null
+    license_url: https://github.com/HackTricks-wiki/hacktricks/blob/master/LICENSE.md
+    license_review: pending
+    license: MIT
+    attribution: HackTricks descriptive context only (executable snippets stripped)
+    size_limit: 67108864
+    parser: community_metadata
+    update_policy: optional-community-metadata-only
+    trust_tier: tier_2_community
+  - source_id: nuclei_templates
+    enabled: false
+    canonical_url: https://github.com/projectdiscovery/nuclei-templates
+    allowed_hosts: [api.github.com, raw.githubusercontent.com]
+    revision: null
+    license_url: https://github.com/projectdiscovery/nuclei-templates/blob/main/LICENSE.md
+    license_review: pending
+    license: MIT
+    attribution: ProjectDiscovery Nuclei Templates metadata/classification only (template execution specs omitted)
+    size_limit: 134217728
+    parser: community_metadata
+    update_policy: optional-community-metadata-only
+    trust_tier: tier_2_community
