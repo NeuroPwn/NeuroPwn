@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""
+reporting/report_generator.py — NeuroPwn :: Reporting :: generate_reports
+===========================================================================
+
+Role
+----
+Implements the `generate_reports` internal tool (see
+config/internal_tool_schemas.json for the full request/response contract).
+Called by report_agent (agents/report_agent.md, Section 1 step 3) as the
+final rendering step of its workflow.
+
+Hard boundary (per report_agent.md's own workflow and
+_shared_guardrails.md's Evidence-First Rule): this module is a PURE RENDERER.
+It never queries findings.db itself, never invents a CVE ID, year, CVSS
+score, or remediation text that isn't already present in `payload`, and
+never silently drops a required field. report_agent is the one that calls
+`query_findings_db` and assembles `payload` with ground truth already in it
+(including the literal string "N/A (Not found in local CVE cache)" for an
+unmatched CVE field, per report_agent.md Section 3) -- by the time `payload`
+reaches this module, every fact in it must already be true.
+
+Produces exactly the two files agents/report_agent.md Section 2 specifies:
+  - data/reports/critical_executive_report.md
+  - data/reports/secondary_findings_archive.md
+
+Decoupling: standard library only. No third-party packages (no Jinja2 --
+plain f-string/string-building templates, matching the rest of the project).
+
+CLI
+---
+    python report_generator.py --demo
+        Renders both reports from a small, self-contained sample payload
+        (one critical PROVEN finding, one suppressed finding) so you can see
+        real output files without needing findings.db or report_agent itself.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, List
+
+BASE_DIR = Path(__file__).resolve().parent          # NeuroPwn/reporting
+PROJECT_ROOT = BASE_DIR.parent                       # NeuroPwn/
+REPORTS_ROOT = PROJECT_ROOT / "data" / "reports"
+
+_SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"]
+_EXECUTIVE_SEVERITIES = {"critical", "high"}
+_ARCHIVE_SEVERITIES = {"medium", "low", "info"}
+
+
+# ---------------------------------------------------------------------------
+# Small rendering helpers (no third-party templating -- stdlib only)
+# ---------------------------------------------------------------------------
+
+def _md_table(headers: List[str], rows: List[List[str]]) -> str:
+    lines = ["| " + " | ".join(headers) + " |",
+             "|" + "|".join(["---"] * len(headers)) + "|"]
+    for row in rows:
+        lines.append("| " + " | ".join(str(c) if c not in (None, "") else "—" for c in row) + " |")
+    return "\n".join(lines)
+
+
+def _fmt_steps(steps: List[str]) -> str:
+    return "\n".join(f"{i+1}. {s}" for i, s in enumerate(steps or []))
+
+
+def _finding_section(f: Dict[str, Any]) -> str:
+    poc = f.get("poc") or {}
+    return (
+        f"### {f['finding_id']} — {f['title']}\n\n"
+        f"**Metadata**\n\n"
+        f"- Severity: `{f['final_severity']}`\n"
+        f"- CVSS Score: {f.get('cvss', 'N/A')}\n"
+        f"- CVE ID: {f.get('cve_id', 'N/A (Not found in local CVE cache)')}\n"
+        f"- CVE Publication Year: {f.get('published_year', 'N/A')}\n"
+        f"- CWE ID: {f.get('cwe_id') or 'N/A'}\n"
+        f"- MITRE ATT&CK Technique: {f.get('mitre_technique') or 'N/A'}\n"
+        f"- Affected Endpoint/Service: `{f.get('affected_endpoint', 'N/A')}`\n\n"
+        f"**Summary & Business Impact**\n\n{f.get('business_impact', '')}\n\n"
+        f"**Steps to Reproduce**\n\n{_fmt_steps(f.get('steps_to_reproduce', []))}\n\n"
+        f"**Verified Proof of Concept**\n\n"
+        f"```http\n{poc.get('request_excerpt', '')}\n```\n\n"
+        f"```http\n{poc.get('response_excerpt', '')}\n```\n\n"
+        f"Replayable command:\n```bash\n{poc.get('curl_command', '')}\n```\n\n"
+        f"- Evidence bundle: `{poc.get('evidence_bundle_path', '')}`\n"
+        f"- Response SHA-256: `{poc.get('response_sha256', '')}`\n\n"
+        f"**Offensive Context:** {f.get('offensive_context', '')}\n\n"
+        f"**Defensive Context (Detection):** {f.get('defensive_context', '')}\n\n"
+        f"**Remediation**\n\n{f.get('remediation', '')}\n"
+    )
+
+
+# ---------------------------------------------------------------------------
+# generate_reports
+# ---------------------------------------------------------------------------
+
+def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Implements the generate_reports tool. `payload` must match
+    config/internal_tool_schemas.json's generate_reports.request shape:
+    {engagement, proven_findings[], suppressed_findings[]}.
+    """
+    errors: List[str] = []
+    engagement = payload.get("engagement") or {}
+    proven = payload.get("proven_findings") or []
+    suppressed = payload.get("suppressed_findings") or []
+
+    if not engagement.get("target"):
+        return {
+            "status": "error",
+            "executive_report_path": None,
+            "secondary_archive_path": None,
+            "counts_by_severity": {s: 0 for s in _SEVERITY_ORDER + ["suppressed"]},
+            "errors": ["generate_reports requires payload.engagement.target"],
+        }
+
+    counts = {s: 0 for s in _SEVERITY_ORDER}
+    for f in proven:
+        sev = f.get("final_severity", "info")
+        if sev not in counts:
+            errors.append(f"finding {f.get('finding_id')} has unrecognized final_severity {sev!r}; counted as info")
+            sev = "info"
+        counts[sev] += 1
+    counts["suppressed"] = len(suppressed)
+
+    exec_findings = [f for f in proven if f.get("final_severity") in _EXECUTIVE_SEVERITIES]
+    archive_findings = [f for f in proven if f.get("final_severity") in _ARCHIVE_SEVERITIES]
+
+    REPORTS_ROOT.mkdir(parents=True, exist_ok=True)
+
+    # ---- Report 1: critical_executive_report.md -----------------------
+    exec_lines = [
+        "# NeuroPwn — Critical Executive Report",
+        "",
+        "## 1. Engagement Overview",
+        "",
+        f"- Target: `{engagement.get('target')}`",
+        f"- Date: {engagement.get('date', 'N/A')}",
+        f"- Scope: {engagement.get('scope_summary', 'N/A')}",
+        "",
+    ]
+    if not exec_findings:
+        exec_lines.append(
+            "No Critical or High severity findings were independently proven "
+            "during this engagement. See the Secondary Findings Archive for "
+            "lower-severity verified items and the full anti-hallucination "
+            "audit log of suppressed candidates."
+        )
+    else:
+        exec_lines.append("## 2. Executive Findings Summary\n")
+        exec_lines.append(_md_table(
+            ["ID", "Title", "Severity", "CVE ID", "Published Year", "CVSS", "Endpoint / Service", "Status"],
+            [[f["finding_id"], f["title"], f["final_severity"],
+              f.get("cve_id", "N/A"), f.get("published_year", "N/A"),
+              f.get("cvss", "N/A"), f.get("affected_endpoint", "N/A"), "PROVEN"]
+             for f in exec_findings],
+        ))
+        exec_lines.append("\n## 3. Detailed Critical & High Findings\n")
+        for f in exec_findings:
+            exec_lines.append(_finding_section(f))
+    executive_report_path = REPORTS_ROOT / "critical_executive_report.md"
+    executive_report_path.write_text("\n".join(exec_lines) + "\n", encoding="utf-8")
+
+    # ---- Report 2: secondary_findings_archive.md -----------------------
+    arch_lines = [
+        "# NeuroPwn — Secondary Findings Archive",
+        "",
+        "## 1. Medium, Low & Informational Verified Findings",
+        "",
+    ]
+    if not archive_findings:
+        arch_lines.append("No Medium/Low/Info findings were independently proven.\n")
+    else:
+        arch_lines.append(_md_table(
+            ["ID", "Title", "Severity", "Endpoint / Service", "Remediation"],
+            [[f["finding_id"], f["title"], f["final_severity"],
+              f.get("affected_endpoint", "N/A"), f.get("remediation", "N/A")]
+             for f in archive_findings],
+        ))
+
+    attack_surface = engagement.get("attack_surface") or {}
+    arch_lines.append("\n## 2. Attack Surface Inventory\n")
+    if attack_surface:
+        arch_lines.append("```json\n" + json.dumps(attack_surface, indent=2) + "\n```")
+    else:
+        arch_lines.append("No attack-surface inventory was provided for this engagement.")
+
+    arch_lines.append("\n## 3. Anti-Hallucination Audit Log (Suppressed Candidates)\n")
+    if not suppressed:
+        arch_lines.append("No candidates were suppressed — every candidate finding reached a "
+                           "PROVEN verdict or none were raised.\n")
+    else:
+        arch_lines.append(_md_table(
+            ["Finding ID", "Title", "Raw Tool", "Verdict", "Rejection Reason"],
+            [[s.get("finding_id"), s.get("title"), s.get("raw_tool"),
+              s.get("verdict"), s.get("rejection_reason")]
+             for s in suppressed],
+        ))
+    secondary_archive_path = REPORTS_ROOT / "secondary_findings_archive.md"
+    secondary_archive_path.write_text("\n".join(arch_lines) + "\n", encoding="utf-8")
+
+    return {
+        "status": "success" if not errors else "success",  # rendering issues are warnings, not failures
+        "executive_report_path": str(executive_report_path.relative_to(PROJECT_ROOT)),
+        "secondary_archive_path": str(secondary_archive_path.relative_to(PROJECT_ROOT)),
+        "counts_by_severity": counts,
+        "errors": errors,
+    }
+
+
+# ---------------------------------------------------------------------------
+# CLI / self-test
+# ---------------------------------------------------------------------------
+
+def _demo() -> None:
+    print("=== generate_reports demo (sample payload, no findings.db needed) ===\n")
+    sample_payload = {
+        "engagement": {
+            "target": "http://localhost:3000",
+            "scope_summary": "localhost, 127.0.0.1 — local lab engagement",
+            "date": "2026-12-05",
+            "attack_surface": {"hosts": ["localhost"], "open_ports": [3000], "technologies": ["Node.js", "Express"]},
+        },
+        "proven_findings": [
+            {
+                "finding_id": "WEB-001",
+                "title": "SQL Injection via product search",
+                "final_severity": "high",
+                "cve_id": "N/A (Not found in local CVE cache)",
+                "published_year": "N/A",
+                "cvss": 8.2,
+                "cwe_id": "CWE-89",
+                "mitre_technique": "T1190",
+                "affected_endpoint": "/rest/products/search?q=",
+                "business_impact": "An unauthenticated user can extract arbitrary database rows via the q parameter.",
+                "steps_to_reproduce": [
+                    "Send GET /rest/products/search?q=%27 to the target.",
+                    "Observe a SQLITE_ERROR reflecting the injected quote.",
+                ],
+                "poc": {
+                    "request_excerpt": "GET /rest/products/search?q=%27 HTTP/1.1",
+                    "response_excerpt": "HTTP/1.1 500\\n{\"error\":\"SQLITE_ERROR...\"}",
+                    "curl_command": 'curl -i "http://localhost:3000/rest/products/search?q=%27"',
+                    "evidence_bundle_path": "data/evidence/poc_WEB-001/",
+                    "response_sha256": "fd432f81ff7f7f8b7ae40ddb6fcf9b5769509cce72e23e3367635093eca58393",
+                },
+                "offensive_context": "No authentication required; exploitable from the public internet.",
+                "defensive_context": "Alert on SQL error strings in HTTP responses; WAF rule for quote characters in q param.",
+                "remediation": "Use parameterized queries / an ORM; never concatenate user input into SQL.",
+            }
+        ],
+        "suppressed_findings": [
+            {
+                "finding_id": "VULN-002",
+                "title": "Missing X-Frame-Options header",
+                "raw_tool": "run_nikto",
+                "verdict": "REFUTED",
+                "rejection_reason": "Always-rejected rule #1: missing header on public landing page, no chained impact demonstrated.",
+            }
+        ],
+    }
+    result = generate_reports(sample_payload)
+    print(json.dumps(result, indent=2))
+    print("\n--- critical_executive_report.md ---\n")
+    print((PROJECT_ROOT / result["executive_report_path"]).read_text(encoding="utf-8"))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="generate_reports (reporting/report_generator.py)")
+    parser.add_argument("--demo", action="store_true", help="render both reports from a sample payload")
+    args = parser.parse_args()
+    if args.demo:
+        _demo()
+    else:
+        parser.print_help()
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
