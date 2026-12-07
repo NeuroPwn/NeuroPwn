@@ -1,0 +1,1 @@
+{"timestamp":"2026-12-06T12:00:00Z","url":"http://127.0.0.1:3000/","input":"http://127.0.0.1:3000/","status_code":200,"title":"OWASP Juice Shop","webserver":"Express","content_type":"text/html","content_length":1024,"tech":["Express","Node.js"]}

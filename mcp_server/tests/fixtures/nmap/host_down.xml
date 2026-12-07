@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<nmaprun scanner="nmap" args="nmap -sn -oX - 10.10.0.99" start="1796200020" version="7.95" xmloutputversion="1.05">
+  <host>
+    <status state="down" reason="no-response" reason_ttl="0"/>
+    <address addr="10.10.0.99" addrtype="ipv4"/>
+    <hostnames/>
+    <ports>
+      <port protocol="tcp" portid="80"><state state="open" reason="stale"/></port>
+    </ports>
+  </host>
+  <runstats><finished time="1796200021"/><hosts up="0" down="1" total="1"/></runstats>
+</nmaprun>

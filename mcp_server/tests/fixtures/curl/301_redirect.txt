@@ -1,0 +1,4 @@
+HTTP/1.1 301 Moved Permanently
+Location: https://localhost:3000/new-home
+Content-Length: 0
+

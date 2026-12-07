@@ -1,0 +1,19 @@
+{
+  "data": {
+    "entries": [
+      {
+        "id": 1,
+        "method": "GET",
+        "url": "http://127.0.0.1:3000/",
+        "host": "127.0.0.1",
+        "port": 3000,
+        "status": 200,
+        "request_headers": {},
+        "response_headers": {},
+        "response_body_excerpt": "OWASP Juice Shop"
+      }
+    ],
+    "count": 1,
+    "dropped_out_of_scope": 0
+  }
+}

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/bin/../share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.95 scan initiated as: nmap -sT -sV -Pn -oX - 10.10.0.5 -->
+<nmaprun scanner="nmap" args="nmap -sT -sV -Pn -oX - 10.10.0.5" start="1796200000" version="7.95" xmloutputversion="1.05">
+  <scaninfo type="connect" protocol="tcp" numservices="4" services="22,80,443,8080"/>
+  <verbose level="0"/>
+  <debugging level="0"/>
+  <host starttime="1796200000" endtime="1796200002">
+    <status state="up" reason="syn-ack" reason_ttl="0"/>
+    <address addr="10.10.0.5" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="web.lab.test" type="user"/>
+      <hostname name="web-internal.lab.test" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="ssh" product="OpenSSH" version="8.9" extrainfo="protocol 2.0" method="probed" conf="10"/>
+        <script id="ssh-hostkey" output="ignored"/>
+      </port>
+      <port protocol="tcp" portid="80">
+        <state state="open" reason="syn-ack" reason_ttl="64"/>
+        <service name="http" product="nginx" version="1.24.0" method="probed" conf="10"/>
+      </port>
+      <port protocol="tcp" portid="443">
+        <state state="closed" reason="conn-refused" reason_ttl="64"/>
+        <service name="https" method="table" conf="3"/>
+      </port>
+      <port protocol="tcp" portid="8080">
+        <state state="open|filtered" reason="no-response" reason_ttl="0"/>
+        <service name="http-proxy" method="table" conf="3"/>
+      </port>
+    </ports>
+    <os><osmatch name="Linux" accuracy="95"/></os>
+    <trace port="80" proto="tcp"><hop ttl="1" ipaddr="10.10.0.1" rtt="0.5"/></trace>
+  </host>
+  <runstats>
+    <finished time="1796200002" elapsed="2.0" summary="Nmap done"/>
+    <hosts up="1" down="0" total="1"/>
+  </runstats>
+</nmaprun>

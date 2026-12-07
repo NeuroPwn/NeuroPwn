@@ -1,0 +1,859 @@
+{
+  "$defs": {
+    "ApprovalMode": {
+      "description": "Manifest approval requirement.",
+      "enum": [
+        "none",
+        "required"
+      ],
+      "title": "ApprovalMode",
+      "type": "string"
+    },
+    "EachToken": {
+      "additionalProperties": false,
+      "description": "Expands an enum_list input as repeated [flag, item] argv pairs (A3).",
+      "properties": {
+        "each": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Each",
+          "type": "string"
+        },
+        "flag": {
+          "title": "Flag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "each",
+        "flag"
+      ],
+      "title": "EachToken",
+      "type": "object"
+    },
+    "HeadersToken": {
+      "additionalProperties": false,
+      "description": "Expands a headers input as repeated [flag, 'Name: value'] argv pairs (A3).",
+      "properties": {
+        "flag": {
+          "title": "Flag",
+          "type": "string"
+        },
+        "headers": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Headers",
+          "type": "string"
+        }
+      },
+      "required": [
+        "headers",
+        "flag"
+      ],
+      "title": "HeadersToken",
+      "type": "object"
+    },
+    "InputDef": {
+      "additionalProperties": false,
+      "description": "Definition of one typed MCP input parameter (MASTER 5.1, A3).",
+      "properties": {
+        "allow_cidr": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allow Cidr"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "description": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "max_items": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Items"
+        },
+        "max_length": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Length"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        },
+        "min_items": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Items"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "parser_only": {
+          "default": false,
+          "title": "Parser Only",
+          "type": "boolean"
+        },
+        "pattern": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pattern"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "type": {
+          "$ref": "#/$defs/InputType"
+        },
+        "unique": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unique"
+        },
+        "values": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Values"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "description"
+      ],
+      "title": "InputDef",
+      "type": "object"
+    },
+    "InputToken": {
+      "additionalProperties": false,
+      "description": "References a declared tool input as one argv element (optional pin_ip or join).",
+      "properties": {
+        "input": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "Input",
+          "type": "string"
+        },
+        "join": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Join"
+        },
+        "pin_ip": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pin Ip"
+        }
+      },
+      "required": [
+        "input"
+      ],
+      "title": "InputToken",
+      "type": "object"
+    },
+    "InputType": {
+      "description": "Supported typed input kinds (MASTER 5.1, A3).",
+      "enum": [
+        "target",
+        "url",
+        "port_list",
+        "int",
+        "enum",
+        "text",
+        "enum_list",
+        "bool",
+        "headers",
+        "body"
+      ],
+      "title": "InputType",
+      "type": "string"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "Optional per-tool resource limits.",
+      "properties": {
+        "cpus": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cpus"
+        },
+        "max_output_bytes": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Output Bytes"
+        },
+        "memory_mb": {
+          "anyOf": [
+            {
+              "minimum": 16,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Memory Mb"
+        },
+        "pids": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pids"
+        },
+        "timeout_s": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout S"
+        }
+      },
+      "title": "Limits",
+      "type": "object"
+    },
+    "OpsecLevel": {
+      "description": "Operational security noise level.",
+      "enum": [
+        "QUIET",
+        "MODERATE",
+        "LOUD"
+      ],
+      "title": "OpsecLevel",
+      "type": "string"
+    },
+    "OutputFormat": {
+      "description": "Format produced by a Docker tool.",
+      "enum": [
+        "xml",
+        "json",
+        "jsonl",
+        "text"
+      ],
+      "title": "OutputFormat",
+      "type": "string"
+    },
+    "OutputMode": {
+      "description": "Where a Docker tool writes output.",
+      "enum": [
+        "stdout",
+        "file"
+      ],
+      "title": "OutputMode",
+      "type": "string"
+    },
+    "OutputPathToken": {
+      "additionalProperties": false,
+      "description": "Expands to /out/<output.file_name> when output.mode == 'file'.",
+      "properties": {
+        "output_path": {
+          "const": true,
+          "title": "Output Path",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "output_path"
+      ],
+      "title": "OutputPathToken",
+      "type": "object"
+    },
+    "OutputSpec": {
+      "additionalProperties": false,
+      "description": "Output capture and parser declaration for a Docker tool.",
+      "properties": {
+        "file_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Name"
+        },
+        "format": {
+          "$ref": "#/$defs/OutputFormat"
+        },
+        "mode": {
+          "$ref": "#/$defs/OutputMode"
+        },
+        "parser": {
+          "pattern": "^[a-z][a-z0-9_]{1,40}$",
+          "title": "Parser",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mode",
+        "format",
+        "parser"
+      ],
+      "title": "OutputSpec",
+      "type": "object"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "description": "Named execution profile inside a Docker tool manifest.",
+      "properties": {
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "argv": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/InputToken"
+              },
+              {
+                "$ref": "#/$defs/EachToken"
+              },
+              {
+                "$ref": "#/$defs/HeadersToken"
+              },
+              {
+                "$ref": "#/$defs/WhenToken"
+              },
+              {
+                "$ref": "#/$defs/RateToken"
+              },
+              {
+                "$ref": "#/$defs/OutputPathToken"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "description": {
+          "maxLength": 500,
+          "minLength": 3,
+          "title": "Description",
+          "type": "string"
+        },
+        "destructive": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Destructive"
+        },
+        "opsec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpsecLevel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "timeout_s": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout S"
+        }
+      },
+      "required": [
+        "description",
+        "argv"
+      ],
+      "title": "Profile",
+      "type": "object"
+    },
+    "RateToken": {
+      "additionalProperties": false,
+      "description": "Expands to the decimal string of the effective integer rate.",
+      "properties": {
+        "rate": {
+          "const": true,
+          "title": "Rate",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rate"
+      ],
+      "title": "RateToken",
+      "type": "object"
+    },
+    "ToolKind": {
+      "description": "Execution backend kind for a tool.",
+      "enum": [
+        "docker",
+        "host_adapter"
+      ],
+      "title": "ToolKind",
+      "type": "string"
+    },
+    "WhenToken": {
+      "additionalProperties": false,
+      "description": "Conditionally includes tokens when an input has a value (or bool is true).",
+      "properties": {
+        "then": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/InputToken"
+              },
+              {
+                "$ref": "#/$defs/EachToken"
+              },
+              {
+                "$ref": "#/$defs/HeadersToken"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Then",
+          "type": "array"
+        },
+        "when": {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "title": "When",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "then"
+      ],
+      "title": "WhenToken",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One manifest line from tools.jsonl (MASTER 5.1).",
+  "properties": {
+    "adapter": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Adapter"
+    },
+    "approval": {
+      "$ref": "#/$defs/ApprovalMode",
+      "default": "none"
+    },
+    "argv": {
+      "anyOf": [
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/InputToken"
+              },
+              {
+                "$ref": "#/$defs/EachToken"
+              },
+              {
+                "$ref": "#/$defs/HeadersToken"
+              },
+              {
+                "$ref": "#/$defs/WhenToken"
+              },
+              {
+                "$ref": "#/$defs/RateToken"
+              },
+              {
+                "$ref": "#/$defs/OutputPathToken"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Argv"
+    },
+    "capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Capabilities",
+      "type": "array"
+    },
+    "default_profile": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Default Profile"
+    },
+    "description": {
+      "maxLength": 500,
+      "minLength": 10,
+      "title": "Description",
+      "type": "string"
+    },
+    "destructive": {
+      "default": false,
+      "title": "Destructive",
+      "type": "boolean"
+    },
+    "enabled": {
+      "default": true,
+      "title": "Enabled",
+      "type": "boolean"
+    },
+    "entrypoint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Entrypoint"
+    },
+    "image": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image"
+    },
+    "image_build": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Image Build"
+    },
+    "inputs": {
+      "items": {
+        "$ref": "#/$defs/InputDef"
+      },
+      "minItems": 1,
+      "title": "Inputs",
+      "type": "array"
+    },
+    "kind": {
+      "$ref": "#/$defs/ToolKind"
+    },
+    "limits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Limits"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "name": {
+      "pattern": "^[a-z][a-z0-9_]{2,40}$",
+      "title": "Name",
+      "type": "string"
+    },
+    "network": {
+      "default": "bridge",
+      "enum": [
+        "bridge",
+        "none"
+      ],
+      "title": "Network",
+      "type": "string"
+    },
+    "operation": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Operation"
+    },
+    "opsec": {
+      "$ref": "#/$defs/OpsecLevel"
+    },
+    "output": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OutputSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "ports_agnostic": {
+      "default": false,
+      "title": "Ports Agnostic",
+      "type": "boolean"
+    },
+    "profile_alias": {
+      "anyOf": [
+        {
+          "pattern": "^[a-z][a-z0-9_]{1,30}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profile Alias"
+    },
+    "profiles": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/Profile"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Profiles"
+    },
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "success_exit_codes": {
+      "items": {
+        "type": "integer"
+      },
+      "title": "Success Exit Codes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "description",
+    "kind",
+    "opsec",
+    "inputs"
+  ],
+  "title": "ToolManifest",
+  "type": "object"
+}

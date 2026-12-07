@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<nmaprun scanner="nmap" args="nmap -6 -sT -Pn -oX - fd00::10" start="1796200030" version="7.95" xmloutputversion="1.05">
+  <scaninfo type="connect" protocol="tcp" numservices="1" services="443"/>
+  <host>
+    <status state="up" reason="syn-ack"/>
+    <address addr="fd00::10" addrtype="ipv6"/>
+    <hostnames>
+      <hostname name="v6.lab.test" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="443">
+        <state state="open" reason="syn-ack"/>
+        <service name="https" product="Apache httpd" version="2.4.59"/>
+      </port>
+    </ports>
+  </host>
+  <runstats><finished time="1796200031"/><hosts up="1" down="0" total="1"/></runstats>
+</nmaprun>

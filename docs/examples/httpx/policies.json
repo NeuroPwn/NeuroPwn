@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "max_concurrent_executions": 1,
+  "queue_timeout_s": 30,
+  "defaults": {
+    "timeout_s": 120,
+    "memory_mb": 512,
+    "cpus": 1.0,
+    "pids": 256,
+    "max_output_bytes": 1000000
+  },
+  "ceilings": {
+    "timeout_s": 900,
+    "memory_mb": 1024,
+    "cpus": 2.0,
+    "pids": 512,
+    "max_output_bytes": 5000000
+  },
+  "allowed_image_prefixes": ["neuropwn/"],
+  "allowed_capabilities": [],
+  "docker": {
+    "bin": "docker",
+    "network_mode": "bridge",
+    "add_host_gateway": false,
+    "user": "auto"
+  },
+  "evidence": {"max_bytes_per_execution": 20000000},
+  "dedup": {"enabled": true, "window_seconds": 3600},
+  "response": {"max_string_chars": 300, "max_items": 500},
+  "burp": {
+    "enabled": false,
+    "mcp_url": "http://127.0.0.1:9876",
+    "transport": "sse",
+    "connect_timeout_s": 5,
+    "call_timeout_s": 30,
+    "history_max_entries": 50,
+    "body_max_chars": 2000,
+    "allowed_methods": ["GET", "HEAD", "OPTIONS"],
+    "tool_map": {}
+  }
+}

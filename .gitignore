@@ -3,3 +3,18 @@ __pycache__/
 .env
 .venv/
 venv/
+.pytest_cache/
+.ruff_cache/
+
+# Active engagement scope (scope.example.json stays tracked)
+mcp_server/config/scope.json
+
+# Runtime MCP storage (keep .gitkeep files only)
+mcp_server/storage/results/*
+mcp_server/storage/evidence/*
+mcp_server/storage/audit_logs/*
+mcp_server/storage/state/*
+!mcp_server/storage/results/.gitkeep
+!mcp_server/storage/evidence/.gitkeep
+!mcp_server/storage/audit_logs/.gitkeep
+!mcp_server/storage/state/.gitkeep

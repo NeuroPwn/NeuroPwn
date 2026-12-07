@@ -1,0 +1,15 @@
+# Replace GO_VERSION, PUBLISHER, TOOL, VERSION, and verify base digest before building.
+# Rules: pinned versions (never :latest), non-root USER 10001:10001, NO ENTRYPOINT, OCI version LABEL.
+# Bake any required wordlists or templates into the image (host mounts are not supported).
+FROM golang:GO_VERSION-alpine AS build
+RUN CGO_ENABLED=0 go install -trimpath -ldflags="-s -w" github.com/PUBLISHER/TOOL/cmd/TOOL@vVERSION
+
+FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
+RUN apk add --no-cache ca-certificates \
+    && addgroup -S -g 10001 neuropwn \
+    && adduser -S -D -H -u 10001 -G neuropwn neuropwn
+COPY --from=build /go/bin/TOOL /usr/local/bin/TOOL
+LABEL org.opencontainers.image.title="NeuroPwn TOOL" \
+      org.opencontainers.image.version="VERSION-r1"
+USER 10001:10001
+WORKDIR /tmp

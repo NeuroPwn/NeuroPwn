@@ -1,0 +1,18 @@
+{
+  "data": {
+    "request_summary": {
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/rest/products/search?q=apple"
+    },
+    "status_code": 200,
+    "response_headers": {
+      "content-type": "application/json",
+      "x-powered-by": "Express"
+    },
+    "body_excerpt": "{\"status\":\"success\",\"data\":[{\"id\":1,\"name\":\"Apple Juice\"}]}",
+    "body_truncated": false,
+    "body_bytes": 58,
+    "response_sha256": "89d478580e9463547314ef822217a106eb76df19736b1564a124a5e9bc99375f",
+    "redirect_location": null
+  }
+}
