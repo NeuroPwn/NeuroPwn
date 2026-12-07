@@ -10,18 +10,23 @@
     "*.gov",
     "*.mil"
   ],
-  "allowed_tools": [
-    "run_dig", "run_whois", "run_subfinder", "run_httpx", "run_whatweb",
-    "run_nmap", "run_nuclei", "run_nmap_vuln", "run_nikto", "run_ffuf",
-    "run_curl", "run_sqlmap", "run_dalfox", "run_cors_scan", "run_jwt_scan"
-  ],
+  "mcp": {
+    "allowed_tools": [
+      "run_dig", "run_whois", "run_subfinder", "run_httpx", "run_whatweb",
+      "run_nmap", "run_nuclei", "run_nmap_vuln", "run_nikto", "run_ffuf",
+      "run_curl", "run_sqlmap", "run_dalfox", "run_cors_scan", "run_jwt_scan"
+    ],
+    "allowed_ports": null,
+    "allow_private_ips": false,
+    "approval_ttl_seconds": 900
+  },
   "rules": {
     "max_rate_rps": 10,
     "no_destructive_actions": true,
     "no_dos": true,
     "require_scope_check": true,
     "require_user_approval": true,
-    "passive_first": true,
+    "passive_first": false,
     "require_approval_for_opsec": ["LOUD"],
     "blocked_http_methods_without_approval": ["PUT", "DELETE", "PATCH"]
   }
