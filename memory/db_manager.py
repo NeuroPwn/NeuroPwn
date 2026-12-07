@@ -10,8 +10,9 @@ import argparse
 import json
 import os
 import sqlite3
+import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,6 +53,19 @@ AGENTS = frozenset(
 )
 _TABLES = {"memory_metadata", "executed_actions", "findings", "leads", "audit_log"}
 _UNSET = object()
+_DB_LOCK = threading.RLock()
+_CONFIGURED_DB_PATH: Path | None = None
+
+
+def resolve_configured_db_path(db_path: str | Path | None = None) -> str | Path | None:
+    """Preserve explicit/env DB overrides; otherwise reuse the path set by init_db()."""
+    if db_path is not None:
+        return db_path
+    env_path = os.environ.get("NEUROPWN_FINDINGS_DB")
+    if env_path:
+        return env_path
+    with _DB_LOCK:
+        return _CONFIGURED_DB_PATH
 
 _FINDINGS_QUERY = (
     "SELECT f.finding_id,e.tool_name,e.target,e.executed_at,"
@@ -453,6 +467,11 @@ class DatabaseManager:
         try:
             validate_text(target, "target")
             validate_optional_text(tool_name, "tool_name", 128)
+            # Match the orchestrator fallback: an empty ID sequence means no
+            # ID filter. Non-empty values still go through the strict list and
+            # identifier validation below.
+            if isinstance(finding_ids, (list, tuple)) and not finding_ids:
+                finding_ids = None
             if finding_ids is not None:
                 if (
                     not isinstance(finding_ids, list)
@@ -502,6 +521,99 @@ class DatabaseManager:
             return tool_error_response("query_findings_db", exc)
 
 
+def init_db(db_path: str | Path | None = None) -> Path:
+    """Orchestrator bridge helper: initialize DB and bind it as default bridge path."""
+    if isinstance(db_path, str) and not db_path.strip():
+        raise MemoryValidationError("invalid_db_path")
+    manager = DatabaseManager(db_path)
+    path = manager.initialize()
+    with _DB_LOCK:
+        global _CONFIGURED_DB_PATH
+        _CONFIGURED_DB_PATH = path
+    return path
+
+
+def record_execution(
+    target: str,
+    tool_name: str,
+    result_summary: str = "",
+    finding_id: str | None = None,
+    verdict: str | None = None,
+    cve_rag_data: dict[str, Any] | None = None,
+    poc_bundle_path: str | None = None,
+    *,
+    executed_at: str | None = None,
+    arguments: dict[str, Any] | None = None,
+    execution_id: str | None = None,
+    tool_status: str = "success",
+    evidence_file: str | None = None,
+    artifacts: list[Any] | None = None,
+    source_agent: str = "orchestrator",
+    cve_year: int | None = None,
+    remediation: str | None = None,
+    db_path: str | Path | None = None,
+) -> str:
+    """Orchestrator bridge helper: record an execution and optional finding."""
+    if finding_id is not None:
+        validate_text(finding_id, "finding_id", 160)
+    _validate_annotations(
+        verdict, cve_rag_data, poc_bundle_path, cve_year, remediation
+    )
+    manager = DatabaseManager(resolve_configured_db_path(db_path))
+    resolved_exec_id = manager.record_execution(
+        target,
+        tool_name,
+        {} if arguments is None else arguments,
+        result_summary,
+        execution_id=execution_id,
+        executed_at=executed_at,
+        tool_status=tool_status,
+        evidence_file=evidence_file,
+        artifacts=artifacts,
+        source_agent=source_agent,
+    )
+    if any(
+        value is not None
+        for value in (
+            finding_id,
+            verdict,
+            cve_rag_data,
+            poc_bundle_path,
+            cve_year,
+            remediation,
+        )
+    ):
+        manager.record_finding(
+            resolved_exec_id,
+            finding_id=finding_id,
+            result_summary=result_summary,
+            verdict=verdict,
+            cve_rag_data=cve_rag_data,
+            poc_bundle_path=poc_bundle_path,
+            cve_year=cve_year,
+            remediation=remediation,
+        )
+    return resolved_exec_id
+
+
+def query_findings(
+    target: str,
+    tool_name: str | None = None,
+    finding_ids: Sequence[str] | None = None,
+    since: str | None = None,
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Orchestrator bridge alias over query_findings_db."""
+    normalized_ids = list(finding_ids) if isinstance(finding_ids, tuple) else finding_ids
+    return DatabaseManager(resolve_configured_db_path(db_path)).query_findings_db(
+        target,
+        tool_name,
+        normalized_ids,  # type: ignore[arg-type]
+        since,
+    )
+
+
 def query_findings_db(
     target: str,
     tool_name: str | None = None,
@@ -510,7 +622,7 @@ def query_findings_db(
     *,
     db_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    return DatabaseManager(db_path).query_findings_db(
+    return DatabaseManager(resolve_configured_db_path(db_path)).query_findings_db(
         target, tool_name, finding_ids, since
     )
 

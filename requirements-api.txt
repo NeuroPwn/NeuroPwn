@@ -1,9 +1,0 @@
-# Additional host-only packages; use with the frozen host environment.
-annotated-types==0.8.0
-fastapi==0.165.2
-opentelemetry-api==1.46.1
-pydantic==2.14.4
-pydantic_core==2.50.5
-starlette==1.10.0
-typing-inspection==0.4.5
-uvicorn==0.55.0
