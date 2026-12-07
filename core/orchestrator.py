@@ -1,5 +1,4 @@
 from __future__ import annotations
-
 import json
 import time
 import uuid
@@ -345,7 +344,15 @@ class ToolGateway:
             return self._error(
                 f"external MCP server not wired for '{tool}' "
                 "(start mcp_server.server or pass an external_handler)")
+        
         result = self.external_handler(tool, dict(args))
+        
+        # --- ADDITION FOR ASYNC SUPPORT ---
+        import asyncio
+        if asyncio.iscoroutine(result):
+            result = asyncio.run(result)
+        # ----------------------------------
+            
         return result if isinstance(result, dict) else self._error(
             f"external handler returned unexpected shape for '{tool}'")
 
