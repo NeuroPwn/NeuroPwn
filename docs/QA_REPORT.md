@@ -1,8 +1,17 @@
 # Final QA Audit Report (S8)
 
-## 1. Executive Summary
+## 1. Executive Summary (S8 Historical Audit + Post-Merge Addendum)
 
-This independent review audited the NeuroPwn Custom MCP Server across a fresh virtual environment installed directly from `pyproject.toml`, offline and live Docker tests on Windows with Docker Desktop (`Server 29.10.1`), a real MCP stdio client transcript validated against `mcp_server/schemas/execution_result.json`, contract drift checks, and repository hygiene checks. All offline checks (`ruff check .`, `pytest -q` with 403 passed / 4 skipped, `--check`, `export_schemas.py` zero-diff) and all 3 opt-in live Docker tests against an ephemeral local OWASP Juice Shop container (`test_docker_live.py`, `run_nmap`, `run_curl`) passed after the final edits. Two of the 15 planned External tools (`run_nmap` and `run_curl`) are shipped and verified; the remaining 13 belong to the tools teammate, Burp remains optional and disabled by default, and interactive MCP Inspector web UI execution plus non-Windows host testing were not performed in this audit.
+> **Post-Merge Hardening Addendum (2026-12-07 on `NeuroPwn` `main`):**
+> Following merge PR #1 (`dc7013e`) and PR #2 (`c8a8b29`), a fresh-clone verification in `NeuroPwn/.venv` (`Python 3.14.5`) confirmed:
+> - `NeuroPwnClient` (`mcp_server/client.py`) now defaults to **`mock=False`** (live Docker mode), matching `OrchestratorMCPBridge` fallback behavior.
+> - `mcp_server/server.py` (`ToolGateway._auto_external_handler()` bridge) was tested in **live mode (`mock=False`)** via `test_bridge_live_mode_stdio_without_mock_flag` and `test_bridge_live_mode_end_to_end_with_fake_docker_binary` (plus a `@pytest.mark.docker` `@pytest.mark.live` bridge test for real containers).
+> - **Burp Suite MCP Bridge** is formally fixed as **Deferred for MVP** (`mcp_server.integrations.burp.BURP_STATUS == "DEFERRED_MVP"`, [burp_integration.md](burp_integration.md)).
+> - **Latest Verified Commands:** `ruff check mcp_server scripts` (`All checks passed!`), `pytest -q mcp_server/tests` (**`418 passed, 5 skipped`** across `423` collected items; Docker Desktop stopped so the 5 opt-in `NEUROPWN_LIVE_TESTS=1` tests skipped), `pytest -q tests/test_local_gateway.py` (**`10 passed`**), `python -m mcp_server.main --check` (`[OK]`), and both `scripts/example_orchestrator_client.py` + `scripts/example_orchestrator_bridge.py` (`exit 0`).
+
+### S8 Standalone Audit Summary (Historical Baseline)
+
+This independent review audited the NeuroPwn Custom MCP Server across a fresh virtual environment installed directly from `pyproject.toml`, offline and live Docker tests on Windows with Docker Desktop (`Server 29.10.1`), a real MCP stdio client transcript validated against `mcp_server/schemas/execution_result.json`, contract drift checks, and repository hygiene checks. All offline checks (`ruff check .`, `pytest -q` with 403 passed / 4 skipped, `--check`, `export_schemas.py` zero-diff) and all 3 opt-in live Docker tests against an ephemeral local OWASP Juice Shop container (`test_docker_live.py`, `run_nmap`, `run_curl`) passed after the final edits. Two of the 15 planned External tools (`run_nmap` and `run_curl`) are shipped and verified; the remaining 13 belong to the tools teammate, Burp remains formally deferred for MVP, and interactive MCP Inspector web UI execution plus non-Windows host testing were not performed in this audit.
 
 ---
 
@@ -257,7 +266,7 @@ TOOLS_LIST: ['neuropwn_status', 'run_nmap', 'run_curl']
 
 - **2 of 15 External tools shipped:** `run_nmap` and `run_curl` are built and verified; the remaining 13 tools (`run_dig`, `run_whois`, `run_subfinder`, `run_httpx`, `run_whatweb`, `run_nuclei`, `run_nmap_vuln`, `run_nikto`, `run_ffuf`, `run_sqlmap`, `run_dalfox`, `run_cors_scan`, `run_jwt_scan`) are handed off to the tools owner.
 - **DNS TOCTOU window:** Hostnames resolved during `ScopeChecker.check` can theoretically change before URL-based tools (`run_curl`) connect (host tools like `run_nmap` mitigate this with `pin_ip: true`).
-- **Single Docker host & local images:** Server runs on one local Docker Engine and never pulls images at runtime; cold WSL2 Docker Desktop wake-up can occasionally cause a 5s `docker image inspect` timeout on the first call.
+- **Single Docker host & local images:** Server runs on one local Docker Engine and never pulls images at runtime; cold WSL2 Docker Desktop wake-up can occasionally cause a 15s `docker image inspect` timeout on the first call (`INSPECT_TIMEOUT_S = 15.0` in `mcp_server/core/docker_runner.py`).
 - **Global vs per-agent tool allowlist:** Server enforces global `scope.json -> mcp.allowed_tools`; per-agent filtering lives in `core/orchestrator.py`.
 - **Multi-URL list input (`args_run_httpx.urls`):** Deferred extension (`InputType.URL_LIST`) logged in `docs/contract_issues.md`.
 - **Team `config/scope.json` needs `mcp` block & `QUIET` tool consideration:** Team's real `config/scope.json` currently has `passive_first: true` and no `mcp` block; until a `QUIET` tool exists and the team adds `mcp.allowed_tools`, use `docs/scope_demo.json` for demos.
@@ -268,7 +277,7 @@ TOOLS_LIST: ['neuropwn_status', 'run_nmap', 'run_curl']
 
 - **Interactive MCP Inspector Web UI (`npx.cmd -y @modelcontextprotocol/inspector ...`):** Not launched interactively here; stdio protocol was verified via the official Python `mcp` SDK client.
 - **Linux and macOS hosts:** Audited only on Windows with Python `3.14.5` and Docker Desktop `29.10.1`.
-- **Optional Burp Suite MCP Bridge:** Disabled by default (`burp.enabled: false`) per Amendment A9; live Burp proxy/request calls were not tested.
+- **Optional Burp Suite MCP Bridge:** **Formally deferred for MVP** (`mcp_server.integrations.burp.BURP_STATUS == "DEFERRED_MVP"`, `burp.enabled: false`, `tool_map: {}`); live Burp proxy/request calls are out of MVP scope ([burp_integration.md](burp_integration.md)).
 - **Building & running the `docs/examples/httpx/` container image:** Scratch example only; Dockerfile build was not executed here.
 - **The 13 planned External tools:** Contract-checked in `execution_request.json` only; not implemented in `tools.jsonl` yet.
 
@@ -276,7 +285,7 @@ TOOLS_LIST: ['neuropwn_status', 'run_nmap', 'run_curl']
 
 ## 10. Local Verification Checklist for the User
 
-Run these exact commands in PowerShell from `C:\Users\NOUR SOFT\Desktop\depi project\NeuroPwn-MCP`:
+Run these exact commands in PowerShell from `C:\Users\NOUR SOFT\Desktop\depi project\NeuroPwn`:
 
 ```powershell
 # 1. Start Docker Desktop, then start the authorized local lab (OWASP Juice Shop)

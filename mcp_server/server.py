@@ -75,6 +75,8 @@ class OrchestratorMCPBridge:
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
         self._client: NeuroPwnClient | None = None
+        self._stop_event: asyncio.Event | None = None
+        self._owner_future: Future[Any] | None = None
         self._connected = False
 
     def _resolve_client_kwargs(self) -> dict[str, Any]:
@@ -140,25 +142,67 @@ class OrchestratorMCPBridge:
         self._loop = loop_holder[0]
         return self._loop
 
-    def _run_coro(self, coro: Any, *, timeout: float = 300.0) -> Any:
-        loop = self._ensure_loop_locked()
-        fut: Future[Any] = asyncio.run_coroutine_threadsafe(coro, loop)
-        return fut.result(timeout=timeout)
-
     def _ensure_connected(self) -> tuple[NeuroPwnClient, asyncio.AbstractEventLoop]:
         with self._lock:
+            if (
+                self._connected
+                and self._owner_future is not None
+                and self._owner_future.done()
+            ):
+                # Recover cleanly if the stdio session owner task exited unexpectedly.
+                self._connected = False
+                self._client = None
+                self._stop_event = None
+                self._owner_future = None
+
             loop = self._ensure_loop_locked()
-            if self._client is None:
-                self._client = NeuroPwnClient(**self._resolve_client_kwargs())
-            if not self._connected:
-                self._run_coro(self._client.connect(), timeout=30.0)
+            if not self._connected or self._client is None:
+                client = NeuroPwnClient(**self._resolve_client_kwargs())
+                ready_fut: Future[None] = Future()
+                stop_holder: list[asyncio.Event] = []
+
+                async def _session_owner() -> None:
+                    stop_event = asyncio.Event()
+                    stop_holder.append(stop_event)
+                    try:
+                        async with client:
+                            ready_fut.set_result(None)
+                            await stop_event.wait()
+                    except BaseException as exc:
+                        if not ready_fut.done():
+                            ready_fut.set_exception(exc)
+                        raise
+
+                owner_fut = asyncio.run_coroutine_threadsafe(_session_owner(), loop)
+                try:
+                    ready_fut.result(timeout=30.0)
+                except Exception:
+                    if stop_holder:
+                        try:
+                            loop.call_soon_threadsafe(stop_holder[0].set)
+                        except Exception:  # noqa: BLE001 - best-effort cleanup
+                            logger.debug("Ignoring stop signal error after connect failure")
+                    try:
+                        owner_fut.result(timeout=5.0)
+                    except Exception:  # noqa: BLE001 - surface original failure
+                        logger.debug("Ignoring session owner unwind error", exc_info=True)
+                    raise
+
+                self._client = client
+                self._stop_event = stop_holder[0]
+                self._owner_future = owner_fut
                 self._connected = True
             return self._client, loop
 
     @property
     def is_connected(self) -> bool:
         """Return whether a persistent MCP stdio session is currently open."""
-        return self._connected and self._client is not None
+        return bool(
+            self._connected
+            and self._client is not None
+            and self._owner_future is not None
+            and not self._owner_future.done()
+        )
 
     def list_tools(self) -> list[dict[str, Any]]:
         """List MCP tools exposed by the connected server."""
@@ -202,17 +246,25 @@ class OrchestratorMCPBridge:
     def shutdown(self) -> None:
         """Close the persistent MCP stdio session and stop its background event loop."""
         with self._lock:
-            client = self._client
+            stop_event = self._stop_event
+            owner_fut = self._owner_future
             loop = self._loop
             thread = self._thread
             self._client = None
+            self._stop_event = None
+            self._owner_future = None
             self._connected = False
             self._loop = None
             self._thread = None
 
-            if client is not None and loop is not None and not loop.is_closed():
+            if stop_event is not None and loop is not None and not loop.is_closed():
                 try:
-                    asyncio.run_coroutine_threadsafe(client.close(), loop).result(timeout=10.0)
+                    loop.call_soon_threadsafe(stop_event.set)
+                except Exception:  # noqa: BLE001 - loop may already be stopping
+                    logger.debug("Ignoring error signaling MCP bridge shutdown", exc_info=True)
+            if owner_fut is not None:
+                try:
+                    owner_fut.result(timeout=10.0)
                 except Exception:  # noqa: BLE001 - best-effort shutdown on exit
                     logger.debug("Ignoring error while closing NeuroPwnClient", exc_info=True)
             if loop is not None and not loop.is_closed():

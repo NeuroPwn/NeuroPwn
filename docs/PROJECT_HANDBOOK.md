@@ -1,12 +1,12 @@
 # NeuroPwn MCP Server — Complete Project Handbook
 
-This handbook is the single comprehensive developer reference for the **NeuroPwn Custom MCP Server** (`NeuroPwn-MCP`). Anyone joining the project or picking up development can read this document to understand the architecture, what every single file in the repository does, what we accomplished, what remains for teammates, and exact steps to extend or integrate it.
+This handbook is the single comprehensive developer reference for the **NeuroPwn Custom MCP Server** (`mcp_server/` inside the main `NeuroPwn` repository). Anyone joining the project or picking up development can read this document to understand the architecture, what every single file in `mcp_server/` does, what we accomplished, what remains for teammates, and exact steps to extend or integrate it.
 
 ---
 
 ## 1. What We Built & Why
 
-**NeuroPwn** splits penetration testing across specialized LLM agents coordinated by an Operator/Orchestrator. Because LLMs must never run arbitrary shell commands or hallucinate findings, **NeuroPwn-MCP** sits at the host trust boundary as the single controlled execution gate for all External CLI tools.
+**NeuroPwn** splits penetration testing across specialized LLM agents coordinated by an Operator/Orchestrator. Because LLMs must never run arbitrary shell commands or hallucinate findings, the **NeuroPwn Custom MCP Server** sits at the host trust boundary as the single controlled execution gate for all External CLI tools.
 
 ### Core Guarantees (Security Rules S1–S12)
 
@@ -52,18 +52,21 @@ Inside `mcp_server/core/execution_service.py`:
 | File | Exact Purpose |
 | :--- | :--- |
 | [pyproject.toml](../pyproject.toml) | Defines `neuropwn-mcp` package (`requires-python = ">=3.11"`), runtime pins (`mcp==2.3.0`, `pydantic>=2,<3`, `defusedxml>=0.7.1`), dev tools (`pytest`, `ruff`, `jsonschema==4.26.0`), pytest markers (`docker`, `burp`, `live`), and ruff lint rules (`E,F,I,B,UP,S`). |
-| [README.md](../README.md) | Project front page with architecture diagram, status table, quick-start commands, env vars, teammate continuation guide, and troubleshooting. |
+| [README.md](../README.md) | Root team repository README (`docs/PROJECT_HANDBOOK.md` and `docs/ORCHESTRATOR_TEAM_INTEGRATION_STEPS.md` serve as the MCP developer & integration handbooks). |
 | [.env.example](../.env.example) | Template listing supported `NEUROPWN_*` environment variables (`NEUROPWN_CONFIG_DIR`, `NEUROPWN_SCOPE_FILE`, `NEUROPWN_STORAGE_DIR`, `NEUROPWN_MOCK`, `NEUROPWN_LOG_LEVEL`, `NEUROPWN_BURP_MCP_URL`). |
 | [.gitignore](../.gitignore) | Prevents committing `.venv/`, `.env`, keys, active human-owned `mcp_server/config/scope.json`, and runtime files in `mcp_server/storage/`. |
 | [.gitattributes](../.gitattributes) | Enforces `* text=auto eol=lf` to avoid CRLF/LF churn when merging with teammates on Windows/Linux. |
 
-### `mcp_server/` Entry Points & Orchestrator Client
+### `mcp_server/` Entry Points, Orchestrator Client & Restored Original Facades
 
 | File | Exact Purpose |
 | :--- | :--- |
 | [mcp_server/__init__.py](../mcp_server/__init__.py) | Package marker exposing `neuropwn-mcp` package metadata. |
 | [mcp_server/main.py](../mcp_server/main.py) | CLI entry point handling `--check` (config + V1–V19 + scope warnings), `--list-tools`, `--mock`, `--transport stdio`, and `stderr`-only logging setup. |
-| [mcp_server/client.py](../mcp_server/client.py) | **WP10 Orchestrator Client Kit:** `NeuroPwnClient` async context manager for `core/orchestrator.py`. Launches server subprocess over stdio, strips forbidden LLM keys (`approve`, `approved`, `engagement_id`, `force`, `scope`), validates `ExecutionResult`, exposes human `record_approval()`/`record_denial()`, and provides traversal/symlink-safe `read_evidence()`. |
+| [mcp_server/client.py](../mcp_server/client.py) | **WP10 Orchestrator Client Kit:** `NeuroPwnClient` async context manager for `core/orchestrator.py`. Defaults to `mock=False` (live Docker mode; pass `mock=True` explicitly for offline/mock testing), launches one server subprocess over stdio, **rejects** calls containing forbidden LLM keys (`approve`, `approved`, `engagement_id`, `force`, `scope`) with `INVALID_INPUT` (never silently sanitizes & executes), validates `ExecutionResult`, exposes human `record_approval()`/`record_denial()`, and provides traversal/symlink-safe `read_evidence()`. |
+| [mcp_server/server.py](../mcp_server/server.py) | **Zero-Edit Orchestrator Bridge & Server Facade** (restoring original filename): exports `handle_tool_call`, `execute_tool_call`, and `call_tool` (auto-discovered by `ToolGateway._auto_external_handler()`) over a lazy single-session `OrchestratorMCPBridge`, plus re-exports `create_mcp_server` / `run_stdio`. |
+| [mcp_server/scope_checker.py](../mcp_server/scope_checker.py) | **Scope Checker Facade** (restoring original filename): re-exports `ScopeChecker`, `ScopeDecision`, `ParsedTarget`, `parse_target`, `parse_url`, `pin_ip`, and `load_scope`. |
+| [mcp_server/tools/](../mcp_server/tools/__init__.py) | Restored original tool category modules (`__init__.py`, `recon_tools.py`, `scan_tools.py`, `web_tools.py`) mapping active tools (`run_nmap`, `run_curl`) and planned tools to declarative manifests in `tools.jsonl`. |
 
 ### `mcp_server/core/` (Security & Execution Engine)
 
@@ -98,8 +101,8 @@ Inside `mcp_server/core/execution_service.py`:
 | [mcp_server/parsers/json_parser.py](../mcp_server/parsers/json_parser.py) | Bounded JSON stdout parser (wraps non-dict JSON values in `{"value": ...}`). |
 | [mcp_server/parsers/jsonl_parser.py](../mcp_server/parsers/jsonl_parser.py) | Bounded JSON-lines parser returning `{"items": [...], "count": N, "skipped_lines": M}`. |
 | [mcp_server/parsers/text_parser.py](../mcp_server/parsers/text_parser.py) | Bounded line-oriented plain-text parser returning `{"lines": [...], "line_count": N}`. |
-| [mcp_server/parsers/nmap_xml_parser.py](../mcp_server/parsers/nmap_xml_parser.py) | Secure `defusedxml` parser converting Nmap `-oX -` XML output into strict `NmapData` (rejects XXE / DTD / billion-laughs). |
-| [mcp_server/parsers/http_response_parser.py](../mcp_server/parsers/http_response_parser.py) | Parses `curl -i`/`-I` responses into strict `CurlData` (skips 1xx interim blocks without eating body, joins duplicate headers, lowercases & redacts secrets, captures bounded `body_excerpt`, `response_sha256`, `redirect_location`, handles runner truncation). |
+| [mcp_server/parsers/nmap_xml_parser.py](../mcp_server/parsers/nmap_xml_parser.py) & `nmap_parser.py` | Secure `defusedxml` parser converting Nmap `-oX -` XML output into strict `NmapData` (rejects XXE / DTD / billion-laughs), with `nmap_parser.py` re-exporting it under the original filename. |
+| [mcp_server/parsers/http_response_parser.py](../mcp_server/parsers/http_response_parser.py) & `web_parsers.py` | Parses `curl -i`/`-I` responses into strict `CurlData` (skips 1xx interim blocks without eating body, joins duplicate headers, lowercases & redacts secrets, captures bounded `body_excerpt`, `response_sha256`, `redirect_location`, handles runner truncation), with `web_parsers.py` re-exporting active web parsers (`ffuf_parser.py` and `nuclei_parser.py` remain documented planned stubs). |
 | [mcp_server/schemas/execution_request.json](../mcp_server/schemas/execution_request.json) | Authored v1 Draft 2020-12 JSON Schema covering all 15 External `run_*` tools. |
 | [mcp_server/schemas/execution_result.json](../mcp_server/schemas/execution_result.json) | Authored v1 Draft 2020-12 JSON Schema for `ExecutionResult`, including `evidence_file`, `approval.expires_at`, `NmapData`, `CurlData`, 9 statuses, and 21 error codes. |
 | [mcp_server/schemas/examples.json](../mcp_server/schemas/examples.json) | Contract conformance test vectors (18 valid + 22 invalid requests, 12 valid + 18 invalid results). |
@@ -107,7 +110,7 @@ Inside `mcp_server/core/execution_service.py`:
 | [mcp_server/config/policies.json](../mcp_server/config/policies.json) | Global ceilings (`timeout_s`, `memory_mb`, `cpus`, `pids`, `max_output_bytes`), allowed image prefix (`neuropwn/`), zero capabilities, dedup/response limits, and disabled Burp config. |
 | [mcp_server/config/tools.jsonl](../mcp_server/config/tools.jsonl) | Shipped tool manifest lines for `run_nmap` and `run_curl`. |
 | [mcp_server/config/scope.example.json](../mcp_server/config/scope.example.json) | Example team-format scope enabling `run_nmap` and `run_curl`. *(Human-owned `scope.json` is gitignored.)* |
-| [mcp_server/integrations/__init__.py](../mcp_server/integrations/__init__.py) & [integrations/burp/__init__.py](../mcp_server/integrations/burp/__init__.py) | Empty adapter registry (`ADAPTERS = {}`) preserving clean extension hooks while Burp remains disabled. |
+| [mcp_server/integrations/__init__.py](../mcp_server/integrations/__init__.py) & [integrations/burp/__init__.py](../mcp_server/integrations/burp/__init__.py) | Empty adapter registry (`ADAPTERS = {}`) and formal `BURP_STATUS = "DEFERRED_MVP"` deferral marker. |
 | `mcp_server/storage/*/.gitkeep` | Empty tracked directory placeholders for runtime `audit_logs/`, `evidence/`, `results/`, and `state/`. |
 
 ### `docker/images/` & `scripts/`
@@ -121,7 +124,7 @@ Inside `mcp_server/core/execution_service.py`:
 | [scripts/check_images.py](../scripts/check_images.py) | Inspects enabled Docker tool images locally (15s timeout) and warns if any image defaults to root. |
 | [scripts/approve.py](../scripts/approve.py) | Human out-of-band CLI (`list`, `show`, `approve`, `deny`) supporting both team and legacy scope formats and `NEUROPWN_SCOPE_FILE`. |
 | [scripts/new_tool.py](../scripts/new_tool.py) | One-command scaffolder generating `Dockerfile`, mock fixture, unit test, and validated `tools.jsonl` entry for new tools. |
-| [scripts/example_orchestrator_client.py](../scripts/example_orchestrator_client.py) | Runnable mock-mode demo showing how `core/orchestrator.py` uses `NeuroPwnClient`. |
+| [scripts/example_orchestrator_client.py](../scripts/example_orchestrator_client.py) & [example_orchestrator_bridge.py](../scripts/example_orchestrator_bridge.py) | Runnable mock-mode demos showing direct async `NeuroPwnClient` usage and zero-edit `core.orchestrator.ToolGateway` integration via `mcp_server.server`. |
 | [scripts/export_schemas.py](../scripts/export_schemas.py) | Exports `mcp_server/schemas/tool_manifest.json` from Pydantic models (leaving `execution_request.json` and `execution_result.json` untouched). |
 
 ### `docs/` & Templates & Scratch Example
@@ -129,7 +132,7 @@ Inside `mcp_server/core/execution_service.py`:
 | File | Exact Purpose |
 | :--- | :--- |
 | [docs/PROJECT_HANDBOOK.md](PROJECT_HANDBOOK.md) | This complete project handbook covering every file, workflow, and handoff step. |
-| [docs/orchestrator_integration.md](orchestrator_integration.md) | Essential guide for `core/orchestrator.py`: stdio launch, key stripping, `NeuroPwnClient`, 9 statuses & 21 error codes, human-only approval flow, safe evidence reading, and `run_curl` rule. |
+| [docs/orchestrator_integration.md](orchestrator_integration.md) & [ORCHESTRATOR_TEAM_INTEGRATION_STEPS.md](ORCHESTRATOR_TEAM_INTEGRATION_STEPS.md) | Essential guides for `core/orchestrator.py`: zero-edit `mcp_server.server` bridge, full P0 roadmap (`NeuroPwnClient`, human-only approval flow, `config/scope.json`), key rejection, 9 statuses & 21 error codes, safe evidence reading, and `run_curl` rule. |
 | [docs/adding_new_tool.md](adding_new_tool.md) | Essential guide for adding the remaining 13 External tools (`scripts/new_tool.py`, Dockerfile rules, manifest fields, injection safety, parsers, fixtures, V1–V19 mistakes). |
 | [docs/tool_inputs_for_agents.md](tool_inputs_for_agents.md) | Exact MCP tool schemas verified via `tools/list` for `run_nmap`, `run_curl`, `neuropwn_status`, old-CLI -> MCP migration table, and contract spec for all 13 planned tools. |
 | `docs/templates/*` | Starter templates used by teammates and `new_tool.py`: `Dockerfile.template`, `tool_manifest.template.jsonl`, `parser.template.py`, `mock_fixture.template.json`, `test_new_tool.template.py`. |
@@ -137,11 +140,11 @@ Inside `mcp_server/core/execution_service.py`:
 | [docs/scope_formats.md](scope_formats.md), [docs/team_scope_sample.json](team_scope_sample.json), [docs/scope_demo.json](scope_demo.json) | Documentation and verified samples of team `scope.json`, legacy format, and the ready-to-run local demo scope (`passive_first: false`, `allowed_tools: ["run_nmap", "run_curl"]`). |
 | [docs/result_contract.md](result_contract.md), [docs/contracts_README.md](contracts_README.md), [docs/contract_diff.md](contract_diff.md), [docs/contract_issues.md](contract_issues.md) | Contract reference, schema design notes, diff log, and open contract questions (including the proposed `InputType.URL_LIST` for `run_httpx`). |
 | [docs/manifest_reference.md](manifest_reference.md), [docs/tool_registration.md](tool_registration.md), [docs/architecture.md](architecture.md), [docs/docker_execution.md](docker_execution.md), [docs/security_policies.md](security_policies.md), [docs/sdk_notes.md](sdk_notes.md) | Detailed architectural specs for manifests, dynamic registration, container hardening, security policies, S7 fixes, and MCP SDK `2.3.0` behavior. |
-| [docs/burp_integration.md](burp_integration.md), [docs/phase0_findings.md](phase0_findings.md) | Burp Suite Phase 0 notes and explanation of why the optional bridge remains disabled by default. |
+| [docs/burp_integration.md](burp_integration.md), [docs/phase0_findings.md](phase0_findings.md) | Burp Suite Phase 0 notes and formal ADR deferring the optional bridge out of MVP (`DEFERRED_MVP`). |
 | [docs/DEMO_RUNBOOK.md](DEMO_RUNBOOK.md) | Step-by-step Windows PowerShell + OWASP Juice Shop live presentation script (plus `--mock` fallbacks). |
-| [docs/TEST_REPORT.md](TEST_REPORT.md), [docs/QA_REPORT.md](QA_REPORT.md), [docs/PROGRESS.md](PROGRESS.md) | Verification reports, S1–S12 evidence matrix, fresh-venv + live-Docker audit transcript, and P01–P09 / S1–S8 / WP10 history. |
+| [docs/TEST_REPORT.md](TEST_REPORT.md), [docs/QA_REPORT.md](QA_REPORT.md), [docs/PROGRESS.md](PROGRESS.md) | Verification reports, S1–S12 evidence matrix, fresh-venv + live-Docker audit transcript, and P01–P09 / S1–S8 / post-merge hardening history. |
 
-### `mcp_server/tests/` (412 Collected Tests)
+### `mcp_server/tests/` (423 Collected Tests: 418 Offline Passed, 5 Opt-In Live Skipped)
 
 | Group | Files | What They Verify |
 | :--- | :--- | :--- |
@@ -150,7 +153,7 @@ Inside `mcp_server/core/execution_service.py`:
 | **Manifests & Tool Factory** | `test_manifest.py`, `test_manifest_new_rules.py`, `test_input_types.py`, `test_tool_factory.py`, `test_run_nmap_naming.py`, `test_nmap_manifest.py`, `test_run_curl_manifest.py`, `test_httpx_example.py` | V1–V19 validation, structured input types (`enum_list`, `bool`, `headers`, `body`, `parser_only`), `profile_alias`, `network: "none"`, hostile argv rejection, `run_nmap`/`run_curl`/`run_httpx` schemas. |
 | **Parsers & Fixtures** | `test_parsers.py`, `test_nmap_parser.py`, `test_http_response_parser.py`, `fixtures/nmap/*`, `fixtures/curl/*`, `fixtures/httpx/*`, `fixtures/mock/*`, `fixtures/scope_legacy.json` | XML XXE/billion-laughs safety, `curl` 1xx/HTTP2/redirect/redaction/truncation edge cases, JSON/JSONL/text parsers. |
 | **Pipeline, Storage, Redaction, Docker** | `test_execution_service.py`, `test_error_reasons.py`, `test_artifacts.py`, `test_audit.py`, `test_state_store.py`, `test_redaction.py`, `test_docker_command.py`, `test_docker_runner.py`, `test_docker_live.py`, `fixtures/docker/selftest/Dockerfile` | 13-step ordering, descriptive error reasons, symlink/path safety, SQLite WAL, JWT/header redaction, container flags, live Docker container test (`-m docker`). |
-| **E2E, Security, Client & Scripts** | `test_server.py`, `test_e2e.py`, `test_security.py`, `test_client.py`, `test_scripts.py`, `test_new_tool_script.py`, `test_nmap_e2e_mock_docker.py`, `test_run_curl_e2e_fake_docker.py`, `conftest.py` | Real MCP stdio discovery/execution, 10-step E2E + `approve.py`, 124 security cases across 9 attack categories, `NeuroPwnClient` tests, host CLI script tests, fake & live Juice Shop E2E scans. |
+| **E2E, Security, Client, Bridge & Scripts** | `test_server.py`, `test_e2e.py`, `test_security.py`, `test_client.py`, `test_bridge_server.py`, `test_remediation.py`, `test_scripts.py`, `test_new_tool_script.py`, `test_nmap_e2e_mock_docker.py`, `test_run_curl_e2e_fake_docker.py`, `conftest.py` | Real MCP stdio discovery/execution, 10-step E2E + `approve.py`, 124 security cases + Burp deferral check across 9 attack categories, `NeuroPwnClient` (`mock=False` default) + live/mock `OrchestratorMCPBridge` (`ToolGateway` auto-discovery & fake-Docker live tests), host CLI script tests, fake & live Juice Shop E2E scans. |
 
 ---
 
@@ -158,5 +161,5 @@ Inside `mcp_server/core/execution_service.py`:
 
 1. **Add `mcp` block to the team's `config/scope.json`:** Add `"mcp": {"allowed_tools": ["run_nmap", "run_curl"]}` (and add new tools as they are built). Remember `passive_first: true` blocks `MODERATE`/`LOUD` tools until a `QUIET` tool (`run_dig`/`run_whois`/`run_subfinder`) succeeds.
 2. **Tools Owner builds the remaining 13 tools:** Use `python scripts/new_tool.py` + [docs/adding_new_tool.md](adding_new_tool.md). Decide whether to implement `InputType.URL_LIST` (logged in [docs/contract_issues.md](contract_issues.md)) for multi-URL `run_httpx`.
-3. **Orchestrator Owner integrates `core/orchestrator.py`:** Import `NeuroPwnClient` from [mcp_server/client.py](../mcp_server/client.py) and follow [docs/orchestrator_integration.md](orchestrator_integration.md). Route `verification/` HTTP actions (`capture_poc_bundle`, `verify_poc_bundle`) through `run_curl`.
-4. **Final Team Repository Merge (`integrate-mcp-server` branch):** Merge `NeuroPwn-MCP` without overwriting teammates' files, run `check_agent_tools.py` across `agents/*.md`, run `pytest -q`, and rehearse [docs/DEMO_RUNBOOK.md](DEMO_RUNBOOK.md).
+3. **Orchestrator Owner integrates `core/orchestrator.py`:** Use [mcp_server/server.py](../mcp_server/server.py) for zero-edit `ToolGateway` auto-discovery today, or migrate directly to `NeuroPwnClient` ([mcp_server/client.py](../mcp_server/client.py)) and out-of-band human approvals following [ORCHESTRATOR_TEAM_INTEGRATION_STEPS.md](ORCHESTRATOR_TEAM_INTEGRATION_STEPS.md) and [docs/orchestrator_integration.md](orchestrator_integration.md). Route `verification/` HTTP actions (`capture_poc_bundle`, `verify_poc_bundle`) through `run_curl`.
+4. **Live Docker & Demo Rehearsal:** Start Docker Desktop, run `python scripts/build_images.py`, run `pytest -m docker -ra` (`NEUROPWN_LIVE_TESTS=1`), and rehearse [docs/DEMO_RUNBOOK.md](DEMO_RUNBOOK.md). *(Completed: `mcp_server/` is already merged into `NeuroPwn/main` via PR #1 & PR #2.)*

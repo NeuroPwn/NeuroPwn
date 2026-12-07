@@ -142,3 +142,14 @@ def test_client_read_evidence_rejects_traversal_abs_backslash_and_symlinks(
 
     with pytest.raises(EvidenceAccessError):
         client.read_evidence("evidence/eng/exec-1/link.txt")
+
+
+def test_client_defaults_to_live_mode(tmp_path: Path) -> None:
+    """NeuroPwnClient defaults to mock=False (live Docker mode) unless opted in."""
+    default_client = NeuroPwnClient(scope_file=DEMO_SCOPE, storage_dir=tmp_path / "s1")
+    assert default_client.mock is False
+    assert "NEUROPWN_MOCK" not in default_client._build_env()
+
+    mock_client = NeuroPwnClient(scope_file=DEMO_SCOPE, storage_dir=tmp_path / "s2", mock=True)
+    assert mock_client.mock is True
+    assert mock_client._build_env().get("NEUROPWN_MOCK") == "1"

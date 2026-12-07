@@ -1,6 +1,22 @@
-# Test & Security Hardening Report (S7)
+# Test & Security Hardening Report (S7 Baseline + Post-Merge Hardening)
 
-## 1. Summary
+## 0. Latest Verified Run (Post-Merge Hardening on `NeuroPwn`)
+
+Executed in a fresh Python `3.14.5` virtual environment cloned from `https://github.com/NeuroPwn/NeuroPwn.git` after updating `NeuroPwnClient` (`mock=False` default), adding live-mode `OrchestratorMCPBridge` tests (with a fake Docker CLI shim and live-mode stdio validation), and formalizing Burp Suite MVP deferral (`BURP_STATUS = "DEFERRED_MVP"`):
+
+- **Lint (`ruff check mcp_server scripts`):** `All checks passed!` (`exit 0`)
+- **MCP Offline + Bridge/Client/Security Suite (`pytest -q mcp_server/tests`):** **`418 passed, 5 skipped`** (`423` collected; the `5` skipped tests are the opt-in `NEUROPWN_LIVE_TESTS=1` `@pytest.mark.docker` / `@pytest.mark.live` checks, skipped cleanly because Docker Desktop daemon was not started during this offline run).
+- **Team Gateway Test (`pytest -q tests/test_local_gateway.py`):** **`10 passed in 0.18s`** (`exit 0`)
+- **Config Preflight (`python -m mcp_server.main --check` with `NEUROPWN_SCOPE_FILE=docs\scope_demo.json`):** `[OK]` (`run_nmap` and `run_curl` enabled, `0` manifest issues)
+- **Live-Mode Bridge E2E Verification (`test_bridge_server.py`):**
+  - `test_bridge_live_mode_stdio_without_mock_flag`: Verified real stdio `mock=False` initialization, `neuropwn_status`, `SCOPE_DENIED`, `APPROVAL_REQUIRED`, and fail-closed `DOCKER_UNAVAILABLE`/`IMAGE_MISSING` when Docker Desktop is stopped.
+  - `test_bridge_live_mode_end_to_end_with_fake_docker_binary`: Verified `ToolGateway` (`core/orchestrator.py`) auto-discovering `mcp_server.server` in live mode (`mock=False`) driving `DockerExecutor`/`DockerRunner`, parsers, out-of-band human approval, and evidence reading end-to-end.
+- **Demo Scripts (`scripts/example_orchestrator_client.py`, `scripts/example_orchestrator_bridge.py`):** Both exited `0`.
+- **Burp Suite Status:** **Formally deferred for MVP (`DEFERRED_MVP`)** — see [burp_integration.md](burp_integration.md) and `mcp_server/integrations/burp/__init__.py`.
+
+---
+
+## 1. Summary (Historical S7 Baseline)
 
 All offline unit, contract conformance, scope format, manifest validation, parser, security (9 categories, 124 tests), and end-to-end MCP stdio (1 full 10-step flow) tests pass after the final S7 edits, with `ruff check .` clean.
 
@@ -28,7 +44,7 @@ All offline unit, contract conformance, scope format, manifest validation, parse
 | Other offline unit/contract/parser/manifest/scope/docker-cmd suites | 278 | **PASS** | `mcp_server/tests/test_*.py` |
 | Opt-in live Docker/lab tests (`NEUROPWN_LIVE_TESTS=1`) | 4 | **SKIPPED** (default offline run) | Previously verified in S3/S5 against Juice Shop; re-run in S8 with `-m docker` |
 | MCP Inspector web UI (`npx.cmd @modelcontextprotocol/inspector`) | — | **NOT RUN HERE** | Verify locally using `docs/DEMO_RUNBOOK.md` |
-| Burp Suite live bridge | — | **NOT RUN HERE** (disabled by default) | Optional per Amendment A9 (`burp.enabled: false`) |
+| Burp Suite live bridge | — | **DEFERRED FOR MVP (`DEFERRED_MVP`)** | Formal decision in [burp_integration.md](burp_integration.md) and `mcp_server/integrations/burp/__init__.py`; `policies.json -> burp.enabled: false` |
 | Non-Windows OS (Linux/macOS) | — | **NOT RUN HERE** | Host is Windows 10/11 + Docker Desktop |
 
 ---

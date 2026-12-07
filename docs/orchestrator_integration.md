@@ -36,12 +36,12 @@ Example MCP client config:
 {
   "mcpServers": {
     "neuropwn": {
-      "command": "C:\\path\\to\\NeuroPwn-MCP\\.venv\\Scripts\\python.exe",
+      "command": "C:\\path\\to\\NeuroPwn\\.venv\\Scripts\\python.exe",
       "args": ["-m", "mcp_server.main", "--transport", "stdio"],
-      "cwd": "C:\\path\\to\\NeuroPwn-MCP",
+      "cwd": "C:\\path\\to\\NeuroPwn",
       "env": {
         "NEUROPWN_SCOPE_FILE": "C:\\path\\to\\NeuroPwn\\config\\scope.json",
-        "NEUROPWN_STORAGE_DIR": "C:\\path\\to\\NeuroPwn-MCP\\storage",
+        "NEUROPWN_STORAGE_DIR": "C:\\path\\to\\NeuroPwn\\mcp_server\\storage",
         "NEUROPWN_LOG_LEVEL": "WARNING"
       }
     }
@@ -80,8 +80,8 @@ Agents emit tool calls matching `mcp_server/schemas/execution_request.json`:
 
 ### Orchestrator Rules
 
-1. **Strip forbidden keys before forwarding:** Always remove any `approve` key (at top level or inside `arguments`) and any `engagement_id` key from LLM output before calling MCP `tools/call`. The server rejects unknown keys with `INVALID_INPUT`, and stripping them in the orchestrator provides defense-in-depth so an agent can never attempt self-approval or cross-engagement injection.
-2. **Forward `tool` and `arguments` unchanged** (after stripping `approve` and `engagement_id`) to `session.call_tool(tool, arguments)`.
+1. **Reject forbidden control keys (never silently strip & execute):** Never allow an LLM agent to supply `approve`, `approved`, `engagement_id`, `force`, or `scope` (at top level or inside `arguments`). Both `NeuroPwnClient` and the MCP server reject unknown/forbidden keys with `INVALID_INPUT` instead of sanitizing and running the request silently.
+2. **Forward `tool` and `arguments` unchanged** to `session.call_tool(tool, arguments)`.
 3. **Never add raw CLI flags:** Safe defaults live inside server-side manifest profiles (`quick`, `basic`, `full_tcp`, `GET`, `POST`, etc.).
 4. **Per-agent filtering lives in the orchestrator:** The server enforces the engagement's global `mcp.allowed_tools` allowlist from `scope.json`. Filtering which agent role sees which subset of tools (for example, `recon_agent` vs `sqli_agent`) is the orchestrator's job; per-agent server enforcement is future work.
 5. **`engagement_id` is fixed by the server:** It comes from `scope.json` (in team format, slugified from the `engagement` field). Never accept `engagement_id` from a model.
@@ -137,7 +137,7 @@ Every External tool call returns a single JSON text payload conforming to `mcp_s
     "duration_ms": 1200,
     "opsec": "MODERATE",
     "profile": "GET",
-    "image": "neuropwn/curl:8.11.0-r1",
+    "image": "neuropwn/curl:8.14.1-r1",
     "truncated": false,
     "mock": false,
     "manifest_hash": "3f2a9c1be4d84a7f9c0e1d2b3a4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3",
@@ -261,7 +261,7 @@ Agents should copy `evidence_file` verbatim from the tool result JSON into findi
 
 ## 7. Ready-to-Use Python Client (`mcp_server/client.py`)
 
-Instead of wiring the raw MCP stdio transport by hand, `core/orchestrator.py` can import `NeuroPwnClient` directly from `mcp_server/client.py` (see working demo in `scripts/example_orchestrator_client.py`):
+Instead of wiring the raw MCP stdio transport by hand, `core/orchestrator.py` can import `NeuroPwnClient` directly from `mcp_server/client.py` (see working demo in `scripts/example_orchestrator_client.py`). Note that `NeuroPwnClient` **defaults to `mock=False`** (live Docker execution); pass `mock=True` explicitly for offline/mock testing:
 
 ```python
 from mcp_server.client import NeuroPwnClient
@@ -279,17 +279,18 @@ async with NeuroPwnClient(scope_file="docs/scope_demo.json", mock=True) as clien
 
 ## 8. Quick Pre-Flight Checklist
 
-Run these from the `NeuroPwn-MCP` directory before wiring `core/orchestrator.py`:
+Run these from the `NeuroPwn` repository root before wiring `core/orchestrator.py`:
 
 ```powershell
 .\.venv\Scripts\python.exe -m mcp_server.main --check
 .\.venv\Scripts\python.exe -m mcp_server.main --list-tools
 .\.venv\Scripts\python.exe scripts/check_images.py
 .\.venv\Scripts\python.exe scripts/example_orchestrator_client.py
+.\.venv\Scripts\python.exe scripts/example_orchestrator_bridge.py
 ```
 
 ---
 
-## 9. Burp Bridge Status (Optional)
+## 9. Burp Bridge Status (Formally Deferred for MVP)
 
-Burp Suite integration is **optional and disabled by default** (`policies.json -> burp.enabled: false`). The orchestrator must never connect to the Burp BApp directly; see [burp_integration.md](burp_integration.md) and [phase0_findings.md](phase0_findings.md).
+Burp Suite integration is **formally deferred for MVP** (`mcp_server.integrations.burp.BURP_STATUS == "DEFERRED_MVP"`, `policies.json -> burp.enabled: false`, `tool_map: {}`). MVP HTTP/API testing uses `run_curl` in hardened Docker containers, and the orchestrator must never connect to the Burp BApp directly; see [burp_integration.md](burp_integration.md) and [phase0_findings.md](phase0_findings.md).

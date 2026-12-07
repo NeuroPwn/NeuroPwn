@@ -1,6 +1,21 @@
 # Burp MCP Bridge
 
-## Status
+## Official Decision Record (ADR — MVP Scope): DEFERRED FOR MVP
+
+- **Status:** **`DEFERRED_MVP`** (recorded programmatically in `mcp_server/integrations/burp/__init__.py` as `BURP_STATUS = "DEFERRED_MVP"`).
+- **Decision:** Burp Suite MCP Bridge integration is **formally deferred out of MVP**. No `burp_*` host-adapter or tool is enabled or shipped for MVP.
+- **Rationale:**
+  1. Phase 0 local-lab history, `send_http1_request` response/redirect behavior, Deny, and unanswered-timeout behaviors remain unverified ([phase0_findings.md](phase0_findings.md)).
+  2. Per Amendment A9, Burp integration is optional for MVP; bounded HTTP/API probing is already covered safely by `run_curl` running inside hardened Docker containers.
+- **Enforced Guardrails (Verified Automatically):**
+  - `mcp_server/config/policies.json` sets `"burp": { "enabled": false, "tool_map": {} }`.
+  - `mcp_server/integrations/__init__.py` leaves `ADAPTERS = {}` (`"burp"` is absent).
+  - `mcp_server/config/tools.jsonl` defines zero `burp_*` tools.
+  - Enforced by `mcp_server/tests/test_security.py::test_cat9_burp_stays_disabled_and_unmapped`.
+
+---
+
+## Status (Phase 0 & Phase-2 Re-Entry Context)
 
 Burp remains **disabled** pending local-lab history and send-request evidence. Burp Community 2026.3.3 and the MCP Server BApp were inspected, but Phase 0 is incomplete; see [phase0_findings.md](phase0_findings.md). Burp is a separate host application/MCP server. NeuroPwn would act as its client; Burp is not embedded and does not run in Docker.
 
