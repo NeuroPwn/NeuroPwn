@@ -2,6 +2,11 @@
 
 This guide is for the owner of `core/orchestrator.py`. It explains how to launch the NeuroPwn MCP server over `stdio`, forward agent tool calls safely, handle all 9 result statuses and 21 error codes, run the human-only approval loop, and read evidence files without path-traversal bugs.
 
+> **New:** See [ORCHESTRATOR_TEAM_INTEGRATION_STEPS.md](ORCHESTRATOR_TEAM_INTEGRATION_STEPS.md) for:
+> - **Option A (Zero edits to `core/`):** using `mcp_server/server.py` (`ToolGateway._auto_external_handler()`) and `scripts/example_orchestrator_bridge.py`.
+> - **Option B (Full P0 edits):** updating `core/orchestrator.py` and `config/scope.json` directly.
+> - **File map** of the original `mcp_server/` placeholder filenames to active modules.
+
 ---
 
 ## 1. Launching the Server (Stdio)
