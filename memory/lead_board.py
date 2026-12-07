@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from ._common import (
@@ -12,10 +13,11 @@ from ._common import (
     MemoryValidationError,
     normalize_timestamp,
     tool_error_response,
+    validate_optional_text,
     validate_text,
 )
 from .audit_log import append_audit_event
-from .db_manager import DatabaseManager
+from .db_manager import AGENTS, DatabaseManager, resolve_configured_db_path
 
 STATUSES = frozenset({"open", "investigating", "killed", "reported"})
 PRODUCERS = frozenset({"recon_agent", "vuln_scanner_agent", "web_pentest_agent"})
@@ -73,27 +75,43 @@ class LeadBoard:
             ]
 
     @staticmethod
-    def _insert_or_reuse(
-        conn: sqlite3.Connection, source_agent: str, lead: _LeadDefinition
+    def _insert_lead_row(
+        conn: sqlite3.Connection,
+        *,
+        target: str,
+        source_agent: str,
+        summary: str,
+        priority: str,
+        suggested_agent: str | None,
+        lead_id: str | None = None,
     ) -> str:
         previous = conn.execute(
             "SELECT lead_id FROM leads WHERE target=? AND summary=?",
-            (lead.target, lead.summary),
+            (target, summary),
         ).fetchone()
         if previous:
             return previous["lead_id"]
-        lead_id = "lead-" + uuid.uuid4().hex
+        resolved_id = lead_id if lead_id is not None else "lead-" + uuid.uuid4().hex
+        if lead_id is not None:
+            existing = conn.execute(
+                "SELECT target,summary FROM leads WHERE lead_id=?",
+                (resolved_id,),
+            ).fetchone()
+            if existing and (
+                existing["target"] != target or existing["summary"] != summary
+            ):
+                raise MemoryValidationError("lead_id_conflict")
         now = normalize_timestamp()
         conn.execute(
             "INSERT INTO leads(lead_id,target,source_agent,status,summary,priority,"
             "suggested_agent,created_at,updated_at) VALUES(?,?,?,'open',?,?,?,?,?)",
             (
-                lead_id,
-                lead.target,
+                resolved_id,
+                target,
                 source_agent,
-                lead.summary,
-                lead.priority,
-                lead.suggested_agent,
+                summary,
+                priority,
+                suggested_agent,
                 now,
                 now,
             ),
@@ -101,11 +119,59 @@ class LeadBoard:
         append_audit_event(
             conn,
             "lead.created",
-            {"lead_id": lead_id, "priority": lead.priority},
+            {"lead_id": resolved_id, "priority": priority},
             actor=source_agent,
-            target=lead.target,
+            target=target,
         )
-        return lead_id
+        return resolved_id
+
+    @staticmethod
+    def _insert_or_reuse(
+        conn: sqlite3.Connection, source_agent: str, lead: _LeadDefinition
+    ) -> str:
+        return LeadBoard._insert_lead_row(
+            conn,
+            target=lead.target,
+            source_agent=source_agent,
+            summary=lead.summary,
+            priority=lead.priority,
+            suggested_agent=lead.suggested_agent,
+        )
+
+    def add_lead(
+        self,
+        target: str,
+        source_agent: str,
+        summary: str,
+        lead_id: str | None = None,
+        *,
+        priority: str = "medium",
+        suggested_agent: str | None = None,
+    ) -> str:
+        """Orchestrator bridge helper: persist one lead with explicit defaults."""
+        target_val = validate_text(target, "target")
+        agent_val = validate_text(source_agent, "lead_source_agent", 128)
+        if agent_val not in AGENTS and agent_val != "orchestrator":
+            raise MemoryValidationError("invalid_lead_source_agent")
+        summary_val = validate_text(summary, "lead_title", 8192)
+        resolved_id = (
+            validate_text(lead_id, "lead_id", 160) if lead_id is not None else None
+        )
+        if not isinstance(priority, str) or priority not in PRIORITIES:
+            raise MemoryValidationError("invalid_lead_priority")
+        suggested_val = validate_optional_text(
+            suggested_agent, "suggested_agent", 128
+        )
+        with self.db.connection(write=True) as conn:
+            return self._insert_lead_row(
+                conn,
+                target=target_val,
+                source_agent=agent_val,
+                summary=summary_val,
+                priority=priority,
+                suggested_agent=suggested_val,
+                lead_id=resolved_id,
+            )
 
     def ingest_agent_response(self, response: dict) -> list[str]:
         if not isinstance(response, dict):
@@ -129,7 +195,7 @@ class LeadBoard:
             if (
                 isinstance(max_results, bool)
                 or not isinstance(max_results, int)
-                or not 1 <= max_results <= 1000
+                or max_results < 1
             ):
                 raise MemoryValidationError("invalid_max_results")
             sql, values = (
@@ -200,6 +266,26 @@ class LeadBoard:
             return tool_error_response("update_lead_status", exc, lead_id=lead_id)
 
 
+def add_lead(
+    target: str,
+    source_agent: str,
+    summary: str,
+    lead_id: str | None = None,
+    *,
+    priority: str = "medium",
+    suggested_agent: str | None = None,
+    db_path: str | Path | None = None,
+) -> str:
+    return LeadBoard(resolve_configured_db_path(db_path)).add_lead(
+        target,
+        source_agent,
+        summary,
+        lead_id,
+        priority=priority,
+        suggested_agent=suggested_agent,
+    )
+
+
 def get_leads(
     target: str,
     status_filter: str | None = None,
@@ -207,7 +293,9 @@ def get_leads(
     *,
     db_path=None,
 ) -> dict[str, Any]:
-    return LeadBoard(db_path).get_leads(target, status_filter, max_results)
+    return LeadBoard(resolve_configured_db_path(db_path)).get_leads(
+        target, status_filter, max_results
+    )
 
 
 def update_lead_status(
@@ -218,6 +306,6 @@ def update_lead_status(
     db_path=None,
     actor: str = "orchestrator",
 ) -> dict[str, Any]:
-    return LeadBoard(db_path).update_lead_status(
+    return LeadBoard(resolve_configured_db_path(db_path)).update_lead_status(
         lead_id, new_status, reason, actor=actor
     )

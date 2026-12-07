@@ -9,11 +9,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from memory.audit_log import AuditLog
+from memory import db_manager, lead_board
 from memory.db_manager import (
     DatabaseManager,
     MemoryValidationError,
     arguments_hash,
     dispatch_memory_tool,
+    query_findings,
 )
 from memory.lead_board import LeadBoard
 
@@ -103,6 +105,35 @@ class MemoryTests(unittest.TestCase):
         self.assertTrue(out["already_executed"])
         self.assertIsNone(out["records"][0]["finding_id"])
         self.assertIsNone(out["records"][0]["verdict"])
+
+    def test_orchestrator_query_empty_finding_ids_match_fallback(self):
+        first = self.execution(tool="first")
+        second = self.execution(tool="second")
+        self.db.record_finding(first, finding_id="fa")
+        self.db.record_finding(second, finding_id="fb")
+
+        previous_path = db_manager._CONFIGURED_DB_PATH
+        self.addCleanup(setattr, db_manager, "_CONFIGURED_DB_PATH", previous_path)
+        db_manager.init_db(self.path)
+
+        unfiltered = query_findings("example.test")
+        empty_list = query_findings("example.test", finding_ids=[])
+        empty_tuple = query_findings("example.test", finding_ids=())
+        self.assertEqual("success", empty_list["status"])
+        self.assertEqual(unfiltered["records"], empty_list["records"])
+        self.assertEqual(unfiltered["records"], empty_tuple["records"])
+        self.assertEqual(
+            ["fa"],
+            [record["finding_id"] for record in query_findings(
+                "example.test", finding_ids=["fa"]
+            )["records"]],
+        )
+        self.assertEqual(
+            ["fb"],
+            [record["finding_id"] for record in query_findings(
+                "example.test", finding_ids=("fb",)
+            )["records"]],
+        )
 
     def test_nonexecuted_statuses_never_become_scan_history(self):
         for status in ("approval_required", "denied", "busy", "invalid_input", "error"):
@@ -311,6 +342,42 @@ class MemoryTests(unittest.TestCase):
                 "error", self.board.update_lead_status(lead_id, status)["status"]
             )
 
+    def test_lead_forward_bridge_transitions_match_orchestrator_contract(self):
+        from core.orchestrator import LeadBoardBridge, MemoryBridge
+
+        previous_path = db_manager._CONFIGURED_DB_PATH
+        self.addCleanup(setattr, db_manager, "_CONFIGURED_DB_PATH", previous_path)
+        memory_bridge = MemoryBridge(self.path)
+        lead_bridge = LeadBoardBridge(self.path)
+        self.assertIs(memory_bridge._impl, db_manager)
+        self.assertIs(lead_bridge._impl, lead_board)
+
+        reported_id = lead_bridge.add_lead(
+            "example.test", "recon_agent", "Forward report flow"
+        )
+        self.assertEqual(
+            "success", lead_bridge.update_lead_status(reported_id, "investigating")["status"]
+        )
+        self.assertEqual(
+            "success", lead_bridge.update_lead_status(reported_id, "reported")["status"]
+        )
+        self.assertEqual(
+            "error", lead_bridge.update_lead_status(reported_id, "investigating")["status"]
+        )
+
+        killed_id = lead_bridge.add_lead(
+            "example.test", "web_pentest_agent", "Forward kill flow"
+        )
+        self.assertEqual(
+            "error", lead_bridge.update_lead_status(killed_id, "killed")["status"]
+        )
+        self.assertEqual(
+            "success",
+            lead_bridge.update_lead_status(
+                killed_id, "killed", "Refuted by recorded evidence"
+            )["status"],
+        )
+
     def test_lead_filter_and_contract_projection(self):
         ids = self.board.ingest_leads(
             "recon_agent", [self.lead(title="one"), self.lead(title="two")]
@@ -468,6 +535,82 @@ class MemoryTests(unittest.TestCase):
             "reported",
             LeadBoard(self.path).get_leads("example.test")["leads"][0]["status"],
         )
+
+    def test_lead_bridge_max_results_above_1000_matches_fallback(self):
+        from core.orchestrator import LeadBoardBridge, MemoryBridge
+
+        previous_path = db_manager._CONFIGURED_DB_PATH
+        self.addCleanup(setattr, db_manager, "_CONFIGURED_DB_PATH", previous_path)
+        memory_bridge = MemoryBridge(self.path)
+        lead_bridge = LeadBoardBridge(self.path)
+        self.assertIs(memory_bridge._impl, db_manager)
+        self.assertIs(lead_bridge._impl, lead_board)
+
+        with self.board.db.connection(write=True) as conn:
+            for index in range(1001):
+                self.board._insert_lead_row(
+                    conn,
+                    target="many.example",
+                    source_agent="recon_agent",
+                    summary=f"Lead {index:04d}",
+                    priority="medium",
+                    suggested_agent=None,
+                )
+
+        result = lead_bridge.get_leads("many.example", max_results=1001)
+        self.assertEqual("success", result["status"])
+        self.assertEqual(1001, len(result["leads"]))
+
+    def test_orchestrator_bridges_persist_to_sqlite(self):
+        from core.orchestrator import LeadBoardBridge, MemoryBridge
+        from memory import db_manager, lead_board
+
+        previous_db = db_manager._CONFIGURED_DB_PATH
+        self.addCleanup(
+            setattr, db_manager, "_CONFIGURED_DB_PATH", previous_db
+        )
+        bridge_path = Path(self.temp.name) / "orchestrator_bridge.db"
+        memory_bridge = MemoryBridge(bridge_path)
+        lead_bridge = LeadBoardBridge(bridge_path)
+        self.assertIs(memory_bridge._impl, db_manager)
+        self.assertIs(lead_bridge._impl, lead_board)
+
+        memory_bridge.record_execution("example.test", "run_httpx", "")
+        memory_bridge.record_execution(
+            "example.test",
+            "run_nuclei",
+            "Matched template",
+            finding_id="FIND-1",
+            verdict="UNPROVEN",
+            cve_rag_data={"cve_id": "CVE-2021-41773"},
+            poc_bundle_path="bundles/poc-1",
+        )
+        found = memory_bridge.query_findings(
+            "example.test", finding_ids=("FIND-1",)
+        )
+        self.assertEqual("success", found["status"])
+        self.assertTrue(found["already_executed"])
+        self.assertEqual(1, len(found["records"]))
+        self.assertEqual("UNPROVEN", found["records"][0]["verdict"])
+        self.assertEqual("bundles/poc-1", found["records"][0]["poc_bundle_path"])
+
+        first_lead = lead_bridge.add_lead(
+            "example.test", "operator", "Investigate exposed endpoint"
+        )
+        duplicate_lead = lead_bridge.add_lead(
+            "example.test", "recon_agent", "Investigate exposed endpoint"
+        )
+        self.assertEqual(first_lead, duplicate_lead)
+        leads_out = lead_bridge.get_leads("example.test")
+        self.assertEqual("success", leads_out["status"])
+        self.assertEqual(1, len(leads_out["leads"]))
+        self.assertEqual(first_lead, leads_out["leads"][0]["lead_id"])
+        self.assertEqual(
+            "success",
+            lead_bridge.update_lead_status(first_lead, "investigating")["status"],
+        )
+        reopened = LeadBoard(bridge_path).get_leads("example.test", "investigating")
+        self.assertEqual(1, len(reopened["leads"]))
 
 
 if __name__ == "__main__":
