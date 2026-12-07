@@ -1,4 +1,5 @@
 from __future__ import annotations
+
 import json
 import time
 import uuid
@@ -313,22 +314,47 @@ class ToolGateway:
             if ctx.depth >= MAX_DELEGATION_DEPTH:
                 return self._error("delegation nesting limit reached")
             return self.orchestrator.handle_delegate_tool(args, ctx)
+        
         if tool == "query_findings_db":
             return self.memory.query_findings(
                 str(args.get("target") or ""), tool_name=args.get("tool_name"),
                 finding_ids=args.get("finding_ids"), since=args.get("since"))
+        
         if tool == "get_leads":
             return self.leads.get_leads(
                 str(args.get("target") or ""), status_filter=args.get("status_filter"),
                 max_results=int(args.get("max_results") or 20))
+        
         if tool == "update_lead_status":
             return self.leads.update_lead_status(
                 str(args.get("lead_id") or ""), str(args.get("new_status") or ""),
                 reason=args.get("reason"))
+        
         if tool == "cve_rag_search":
             return self._cve_rag_search(args)
-        if tool in ("capture_poc_bundle", "verify_poc_bundle", "generate_reports"):
-            return self._error(f"internal tool '{tool}' is not yet wired to its owner module")
+            
+        # -- Wired Internal Tools (Verification & Reporting) --
+        if tool == "capture_poc_bundle":
+            try:
+                from verification.poc_bundler import capture_poc_bundle
+                return capture_poc_bundle(args, lambda t, a: self._external(t, a))
+            except Exception as exc:
+                return self._error(f"capture_poc_bundle failed: {exc}")
+                
+        if tool == "verify_poc_bundle":
+            try:
+                from verification.verifier import verify_poc_bundle
+                return verify_poc_bundle(args, lambda t, a: self._external(t, a))
+            except Exception as exc:
+                return self._error(f"verify_poc_bundle failed: {exc}")
+                
+        if tool == "generate_reports":
+            try:
+                from reporting.report_generator import generate_reports
+                return generate_reports(args)
+            except Exception as exc:
+                return self._error(f"generate_reports failed: {exc}")
+
         return self._external(tool, args)
 
     def _cve_rag_search(self, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -347,11 +373,9 @@ class ToolGateway:
         
         result = self.external_handler(tool, dict(args))
         
-        # --- ADDITION FOR ASYNC SUPPORT ---
         import asyncio
         if asyncio.iscoroutine(result):
             result = asyncio.run(result)
-        # ----------------------------------
             
         return result if isinstance(result, dict) else self._error(
             f"external handler returned unexpected shape for '{tool}'")
