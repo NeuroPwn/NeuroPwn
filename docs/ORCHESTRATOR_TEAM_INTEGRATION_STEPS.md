@@ -109,3 +109,48 @@ In `config/scope.json` (preserving all existing keys such as `in_scope`, `out_of
   }
   ```
 - Keep `"passive_first": true` in the real engagement scope, and pair it with adding at least one `QUIET` tool (such as `run_dig`) via `scripts/new_tool.py` before running active `MODERATE` scans in production engagements. Use `docs/scope_demo.json` explicitly for local demos.
+
+---
+
+## 4. Wiring `verification/poc_bundler.py` & `verification/verifier.py` to `run_curl`
+
+Per `CONTRACTS.md` and `agents/verifier_agent.md`, `capture_poc_bundle` and `verify_poc_bundle` must route HTTP traffic through `run_curl` rather than calling `requests`/`httpx` directly. When the team wires those `verification/` functions to the live MCP server, keep two exact schema details in mind:
+
+1. **`CurlData` field names (`mcp_server/schemas/execution_result.json`):**
+   - MCP `run_curl` returns `data["response_headers"]` and `data["body_excerpt"]`.
+   - `verification/poc_bundler.py` (lines 310–311) and `verification/verifier.py` (lines 101–102) currently read `data.get("headers")` and `data.get("body")`.
+2. **Safe `approval_required` lookup:**
+   - When `run_curl` returns `status == "approval_required"`, `execution_result.json` sets `data: null` and places `approval` at top-level `result["approval"]`.
+   - Guard against `data: None` (since `result.get("data", {}).get("approval")` raises `AttributeError` when `"data": null`).
+
+Use a tiny host-side adapter wrapper in `core/orchestrator.py` when wiring `verification` to `mcp_server`:
+
+```python
+from mcp_server.server import handle_tool_call
+
+
+def make_verification_call_tool(external_caller=handle_tool_call):
+    """Adapt MCP run_curl ExecutionResult shape for verification/poc_bundler.py & verifier.py."""
+
+    def _call(tool: str, arguments: dict) -> dict:
+        res = external_caller(tool, arguments)
+        if tool != "run_curl":
+            return res
+
+        out = dict(res)
+        raw_data = out.get("data")
+        if raw_data is None:
+            # Ensure (result.get("data") or {}).get("approval") works cleanly
+            out["data"] = {}
+            return out
+
+        adapted = dict(raw_data)
+        if "headers" not in adapted and "response_headers" in adapted:
+            adapted["headers"] = adapted["response_headers"]
+        if "body" not in adapted and "body_excerpt" in adapted:
+            adapted["body"] = adapted["body_excerpt"]
+        out["data"] = adapted
+        return out
+
+    return _call
+```

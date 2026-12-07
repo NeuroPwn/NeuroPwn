@@ -13,9 +13,12 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from mcp_server.main import load_policies
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from mcp_server.main import load_policies  # noqa: E402
+
 STORAGE_SUBDIRS = ("results", "evidence", "audit_logs", "state")
 
 

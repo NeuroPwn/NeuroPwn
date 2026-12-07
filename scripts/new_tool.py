@@ -6,15 +6,19 @@ import argparse
 import hashlib
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
-from mcp_server.core.manifest_loader import LoadedTool
-from mcp_server.core.manifest_validator import validate_tool
-from mcp_server.core.models import Policies, ToolManifest
-from mcp_server.integrations import ADAPTERS
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from mcp_server.core.manifest_loader import LoadedTool  # noqa: E402
+from mcp_server.core.manifest_validator import validate_tool  # noqa: E402
+from mcp_server.core.models import Policies, ToolManifest  # noqa: E402
+from mcp_server.integrations import ADAPTERS  # noqa: E402
+
 SHORT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
 
 DEFAULT_PARSER_FOR_FORMAT = {

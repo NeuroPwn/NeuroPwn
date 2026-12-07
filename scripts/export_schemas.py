@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
-from mcp_server.core.models import ToolManifest
+REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-SCHEMAS_DIR = Path(__file__).resolve().parent.parent / "mcp_server" / "schemas"
+from mcp_server.core.models import ToolManifest  # noqa: E402
+
+SCHEMAS_DIR = REPO_ROOT / "mcp_server" / "schemas"
 
 SCHEMA_MODELS = {
     "tool_manifest.json": ToolManifest,

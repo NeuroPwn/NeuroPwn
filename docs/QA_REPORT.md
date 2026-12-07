@@ -7,7 +7,7 @@
 > - `NeuroPwnClient` (`mcp_server/client.py`) now defaults to **`mock=False`** (live Docker mode), matching `OrchestratorMCPBridge` fallback behavior.
 > - `mcp_server/server.py` (`ToolGateway._auto_external_handler()` bridge) was tested in **live mode (`mock=False`)** via `test_bridge_live_mode_stdio_without_mock_flag` and `test_bridge_live_mode_end_to_end_with_fake_docker_binary` (plus a `@pytest.mark.docker` `@pytest.mark.live` bridge test for real containers).
 > - **Burp Suite MCP Bridge** is formally fixed as **Deferred for MVP** (`mcp_server.integrations.burp.BURP_STATUS == "DEFERRED_MVP"`, [burp_integration.md](burp_integration.md)).
-> - **Latest Verified Commands:** `ruff check mcp_server scripts` (`All checks passed!`), `pytest -q mcp_server/tests` (**`417 passed, 5 skipped`** across `422` collected items; Docker Desktop stopped so the 5 opt-in `NEUROPWN_LIVE_TESTS=1` tests skipped), `pytest -q tests/test_local_gateway.py` (**`10 passed`**), `python -m mcp_server.main --check` (`[OK]`), and both `scripts/example_orchestrator_client.py` + `scripts/example_orchestrator_bridge.py` (`exit 0`).
+> - **Latest Verified Commands:** `ruff check mcp_server scripts` (`All checks passed!`), `pytest -q mcp_server/tests` (**`418 passed, 5 skipped`** across `423` collected items; Docker Desktop stopped so the 5 opt-in `NEUROPWN_LIVE_TESTS=1` tests skipped), `pytest -q tests/test_local_gateway.py` (**`10 passed`**), `python -m mcp_server.main --check` (`[OK]`), and both `scripts/example_orchestrator_client.py` + `scripts/example_orchestrator_bridge.py` (`exit 0`).
 
 ### S8 Standalone Audit Summary (Historical Baseline)
 

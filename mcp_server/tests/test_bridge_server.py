@@ -358,3 +358,29 @@ def test_live_bridge_docker_against_local_lab(tmp_path: Path) -> None:
     finally:
         server.shutdown_bridge()
         assert bridge.is_connected is False
+
+
+def test_bridge_shutdown_has_zero_cancel_scope_errors(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Bridge connect and close execute inside one task with zero CancelScope errors."""
+    bridge = server.configure_bridge(
+        mock=True,
+        scope_file=DEMO_SCOPE,
+        storage_dir=tmp_path / "storage",
+        log_level="WARNING",
+    )
+    try:
+        res = bridge.call_tool("run_nmap", {"target": "127.0.0.1", "profile": "quick"})
+        assert res["status"] == "success"
+        assert bridge.is_connected is True
+    finally:
+        with caplog.at_level("DEBUG", logger="mcp_server.server"):
+            server.shutdown_bridge()
+
+    assert bridge.is_connected is False
+    lowered = caplog.text.lower()
+    assert "cancel scope" not in lowered
+    assert "cancelscope" not in lowered
+    assert "ignoring error while closing" not in lowered

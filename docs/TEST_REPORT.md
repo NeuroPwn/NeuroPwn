@@ -5,7 +5,7 @@
 Executed in a fresh Python `3.14.5` virtual environment cloned from `https://github.com/NeuroPwn/NeuroPwn.git` after updating `NeuroPwnClient` (`mock=False` default), adding live-mode `OrchestratorMCPBridge` tests (with a fake Docker CLI shim and live-mode stdio validation), and formalizing Burp Suite MVP deferral (`BURP_STATUS = "DEFERRED_MVP"`):
 
 - **Lint (`ruff check mcp_server scripts`):** `All checks passed!` (`exit 0`)
-- **MCP Offline + Bridge/Client/Security Suite (`pytest -q mcp_server/tests`):** **`417 passed, 5 skipped in 27.55s`** (`422` collected; the `5` skipped tests are the opt-in `NEUROPWN_LIVE_TESTS=1` `@pytest.mark.docker` / `@pytest.mark.live` checks, skipped cleanly because Docker Desktop daemon was not started during this offline run).
+- **MCP Offline + Bridge/Client/Security Suite (`pytest -q mcp_server/tests`):** **`418 passed, 5 skipped`** (`423` collected; the `5` skipped tests are the opt-in `NEUROPWN_LIVE_TESTS=1` `@pytest.mark.docker` / `@pytest.mark.live` checks, skipped cleanly because Docker Desktop daemon was not started during this offline run).
 - **Team Gateway Test (`pytest -q tests/test_local_gateway.py`):** **`10 passed in 0.18s`** (`exit 0`)
 - **Config Preflight (`python -m mcp_server.main --check` with `NEUROPWN_SCOPE_FILE=docs\scope_demo.json`):** `[OK]` (`run_nmap` and `run_curl` enabled, `0` manifest issues)
 - **Live-Mode Bridge E2E Verification (`test_bridge_server.py`):**

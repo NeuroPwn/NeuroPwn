@@ -5,15 +5,18 @@ from __future__ import annotations
 import argparse
 import os
 import subprocess
+import sys
 from pathlib import Path
 
-from mcp_server.core.manifest_loader import load_manifest_file
-from mcp_server.core.manifest_validator import validate_loaded_tools
-from mcp_server.core.models import ToolKind
-from mcp_server.integrations import ADAPTERS
-from mcp_server.main import load_policies
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from mcp_server.core.manifest_loader import load_manifest_file  # noqa: E402
+from mcp_server.core.manifest_validator import validate_loaded_tools  # noqa: E402
+from mcp_server.core.models import ToolKind  # noqa: E402
+from mcp_server.integrations import ADAPTERS  # noqa: E402
+from mcp_server.main import load_policies  # noqa: E402
 
 
 def _resolve_dir(env_name: str, default_rel: str, override: Path | None) -> Path:

@@ -5,13 +5,16 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
+import sys
 from pathlib import Path
 
-from mcp_server.core.approval_manager import ApprovalError, ApprovalManager
-from mcp_server.core.models import ApprovalPolicy, ScopeConfig, load_scope
-from mcp_server.core.state_store import StateStore
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from mcp_server.core.approval_manager import ApprovalError, ApprovalManager  # noqa: E402
+from mcp_server.core.models import ApprovalPolicy, ScopeConfig, load_scope  # noqa: E402
+from mcp_server.core.state_store import StateStore  # noqa: E402
 
 
 def _resolve_dir(env_name: str, default_rel: str) -> Path:

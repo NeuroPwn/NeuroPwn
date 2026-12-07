@@ -144,7 +144,7 @@ Inside `mcp_server/core/execution_service.py`:
 | [docs/DEMO_RUNBOOK.md](DEMO_RUNBOOK.md) | Step-by-step Windows PowerShell + OWASP Juice Shop live presentation script (plus `--mock` fallbacks). |
 | [docs/TEST_REPORT.md](TEST_REPORT.md), [docs/QA_REPORT.md](QA_REPORT.md), [docs/PROGRESS.md](PROGRESS.md) | Verification reports, S1–S12 evidence matrix, fresh-venv + live-Docker audit transcript, and P01–P09 / S1–S8 / post-merge hardening history. |
 
-### `mcp_server/tests/` (422 Collected Tests: 417 Offline Passed, 5 Opt-In Live Skipped)
+### `mcp_server/tests/` (423 Collected Tests: 418 Offline Passed, 5 Opt-In Live Skipped)
 
 | Group | Files | What They Verify |
 | :--- | :--- | :--- |
