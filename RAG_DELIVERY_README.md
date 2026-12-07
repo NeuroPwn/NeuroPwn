@@ -16,7 +16,7 @@ and five-row cap. No extra generative model is required for retrieval.
 
 ## Host
 
-Use the approved existing Python environment and assets. `requirements-neuropwn-rag.txt`
+Use the approved existing Python environment and assets. `requirements.txt`
 combines the frozen retrieval and API pins; no installation or downloads are needed
 on the validated owner host. Assets are provisioned separately and are not in Git.
 Copy `config/host_binding.example.json` to a private location, supply reviewed

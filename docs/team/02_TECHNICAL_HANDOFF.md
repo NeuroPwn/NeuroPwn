@@ -155,7 +155,7 @@ The private binding requires the reviewed source sidecar and its expected hash. 
 
 Current recorded limits include two native workers, a queue of four, 5-second admission/body limits, a 30-second execution limit, a 4 MiB response bound, and per-key rate settings of 60/minute with burst 10. The request wire bound is 16 KiB. Read actual configuration before changing these values; these are settings, not a performance guarantee.
 
-API requirements are in `requirements-api.txt`; the host closure uses `requirements-neuropwn-rag.txt` and frozen retrieval pins. The standard-library client does not need these host packages. The existing host uses separately retained API additions. Tests that import the API need that dependency closure too; a missing FastAPI import in generic Python is not evidence that the running host failed.
+API requirements are in `requirements.txt`; the host closure uses `requirements.txt` and frozen retrieval pins. The standard-library client does not need these host packages. The existing host uses separately retained API additions. Tests that import the API need that dependency closure too; a missing FastAPI import in generic Python is not evidence that the running host failed.
 
 ## 7. Memory and the explicit local gateway
 
