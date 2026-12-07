@@ -53,6 +53,9 @@ class EvidenceContent:
 class NeuroPwnClient:
     """Async MCP stdio client for calling NeuroPwn External tools safely.
 
+    Defaults to ``mock=False`` (live Docker execution); pass ``mock=True``
+    explicitly for fixture-backed offline testing.
+
     Usage::
 
         async with NeuroPwnClient(scope_file="docs/scope_demo.json", mock=True) as client:
@@ -65,7 +68,7 @@ class NeuroPwnClient:
     def __init__(
         self,
         *,
-        mock: bool = True,
+        mock: bool = False,
         config_dir: Path | str | None = None,
         storage_dir: Path | str | None = None,
         scope_file: Path | str | None = None,

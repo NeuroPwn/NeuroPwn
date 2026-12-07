@@ -7,10 +7,10 @@ Use **only** an authorized local lab target (OWASP Juice Shop running locally in
 ## 1. Pre-Flight Setup (Run Before Going Live)
 
 1. Start **Docker Desktop** and wait until the engine shows **Running**.
-2. Open **PowerShell** in the `NeuroPwn-MCP` repository root and activate the virtual environment:
+2. Open **PowerShell** in the `NeuroPwn` repository root and activate the virtual environment:
 
 ```powershell
-cd "C:\Users\NOUR SOFT\Desktop\depi project\NeuroPwn-MCP"
+cd "C:\Users\NOUR SOFT\Desktop\depi project\NeuroPwn"
 .\.venv\Scripts\Activate.ps1
 ```
 

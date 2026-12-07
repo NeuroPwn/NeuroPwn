@@ -1135,9 +1135,13 @@ async def test_cat8_mcp_stdio_neuropwn_status_has_no_secrets_and_survives_bad_ca
 # =============================================================================
 
 def test_cat9_burp_stays_disabled_and_unmapped() -> None:
+    from mcp_server.integrations.burp import BURP_STATUS
+
     policies = Policies.model_validate_json((CONFIG_DIR / "policies.json").read_text("utf-8"))
     loaded, _ = load_manifest_file(CONFIG_DIR / "tools.jsonl")
     valid, _ = validate_loaded_tools(loaded, policies, adapters=ADAPTERS)
+    assert BURP_STATUS == "DEFERRED_MVP"
+    assert "burp" not in ADAPTERS
     assert policies.burp.enabled is False
     assert policies.burp.tool_map == {}
     assert all(not item.manifest.name.startswith("burp_") for item in valid)
