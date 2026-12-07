@@ -1,0 +1,19 @@
+{
+  "engagement": "httpx-dry-run",
+  "target": "http://127.0.0.1:3000",
+  "in_scope": ["127.0.0.1"],
+  "out_of_scope": [],
+  "rules": {
+    "max_rate_rps": 2,
+    "no_destructive_actions": true,
+    "passive_first": false,
+    "require_approval_for_opsec": ["LOUD"],
+    "blocked_http_methods_without_approval": ["PUT", "DELETE", "PATCH"]
+  },
+  "mcp": {
+    "allowed_tools": ["run_httpx"],
+    "allowed_ports": null,
+    "allow_private_ips": true,
+    "approval_ttl_seconds": 900
+  }
+}

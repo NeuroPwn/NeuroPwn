@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "engagement_id": "lab-001",
+  "description": "Local lab only",
+  "allowed_targets": ["127.0.0.1", "juice.lab.test", "*.lab.test", "10.10.0.0/24"],
+  "excluded_targets": [],
+  "allowed_ports": null,
+  "allowed_tools": ["run_nmap", "burp_proxy_history", "burp_send_request"],
+  "max_rate_rps": 5,
+  "passive_first": false,
+  "no_destructive_actions": true,
+  "allow_private_ips": false,
+  "approval": {"required_for_opsec": ["LOUD"], "ttl_seconds": 900}
+}

@@ -1,0 +1,29 @@
+{
+  "engagement": "neuropwn-local-lab",
+  "target": "http://localhost:3000",
+  "in_scope": [
+    "localhost",
+    "127.0.0.1"
+  ],
+  "out_of_scope": [
+    "169.254.169.254",
+    "*.gov",
+    "*.mil"
+  ],
+  "rules": {
+    "max_rate_rps": 10,
+    "no_destructive_actions": true,
+    "no_dos": true,
+    "require_scope_check": true,
+    "require_user_approval": true,
+    "passive_first": false,
+    "require_approval_for_opsec": ["LOUD"],
+    "blocked_http_methods_without_approval": ["PUT", "DELETE", "PATCH"]
+  },
+  "mcp": {
+    "allowed_tools": ["run_nmap", "run_curl"],
+    "allowed_ports": null,
+    "allow_private_ips": false,
+    "approval_ttl_seconds": 900
+  }
+}

@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neuropwn-mcp"
+version = "0.1.0"
+description = "NeuroPwn Local-First Custom MCP Server for AI-assisted VAPT"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp==2.3.0",
+    "pydantic>=2,<3",
+    "defusedxml>=0.7.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.8.0",
+    "jsonschema==4.26.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["mcp_server*"]
+
+[tool.pytest.ini_options]
+testpaths = ["mcp_server/tests"]
+pythonpath = ["."]
+markers = [
+    "docker: tests requiring a local Docker Engine and built tool images (skipped unless NEUROPWN_LIVE_TESTS=1)",
+    "burp: tests requiring a running Burp Suite MCP Bridge (skipped unless NEUROPWN_LIVE_TESTS=1)",
+    "live: tests running against local authorized lab targets (skipped unless NEUROPWN_LIVE_TESTS=1)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["agents", "config", "memory", "verification"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"mcp_server/tests/**/*.py" = ["S101"]
+"docs/templates/**/*.py" = ["S101"]

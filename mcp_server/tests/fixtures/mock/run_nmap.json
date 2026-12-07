@@ -1,0 +1,26 @@
+{
+  "data": {
+    "hosts": [
+      {
+        "address": "127.0.0.1",
+        "hostnames": [],
+        "status": "up",
+        "ports": [
+          {
+            "port": 3000,
+            "protocol": "tcp",
+            "state": "open",
+            "service": "http",
+            "product": "Node.js Express framework",
+            "version": "",
+            "extrainfo": ""
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "hosts_up": 1,
+      "open_ports": 1
+    }
+  }
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<nmaprun scanner="nmap" args="nmap -sT -Pn -oX - 10.10.0.10" start="1796200010" version="7.95" xmloutputversion="1.05">
+  <scaninfo type="connect" protocol="tcp" numservices="2" services="22,80"/>
+  <host starttime="1796200010" endtime="1796200011">
+    <status state="up" reason="user-set" reason_ttl="0"/>
+    <address addr="10.10.0.10" addrtype="ipv4"/>
+    <hostnames/>
+    <ports>
+      <port protocol="tcp" portid="22"><state state="closed" reason="conn-refused"/></port>
+      <port protocol="tcp" portid="80"><state state="filtered" reason="no-response"/></port>
+    </ports>
+  </host>
+  <runstats><finished time="1796200011"/><hosts up="1" down="0" total="1"/></runstats>
+</nmaprun>
