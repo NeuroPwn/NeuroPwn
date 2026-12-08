@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
 import re
@@ -10,7 +11,7 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
@@ -34,6 +35,10 @@ logger = logging.getLogger(__name__)
 
 UID_GID_RE = re.compile(r"^\d+:\d+$")
 CAPABILITY_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,32}$")
+ADD_HOST_NAME_RE = re.compile(
+    r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+ADD_HOST_EXEMPT_NAMES = frozenset({"localhost", "host.docker.internal"})
 DEFAULT_DESKTOP_USER = "10001:10001"
 AVAILABILITY_CACHE_TTL_S = 10.0
 AVAILABILITY_TIMEOUT_S = 5.0
@@ -138,6 +143,27 @@ def resolve_user(policies: Policies) -> str:
     if not UID_GID_RE.match(resolved):
         raise DockerExecutionError(f"Invalid resolved Docker user specification: {resolved!r}")
     return resolved
+
+
+def _build_dns_pin_args(dns_pins: Mapping[str, str]) -> list[str]:
+    """Validate and render `--add-host hostname:ip` pairs (argv list only, no shell)."""
+    args: list[str] = []
+    for hostname in sorted(dns_pins):
+        ip_str = dns_pins[hostname]
+        if (
+            not isinstance(hostname, str)
+            or not isinstance(ip_str, str)
+            or hostname.lower() in ADD_HOST_EXEMPT_NAMES
+            or not ADD_HOST_NAME_RE.match(hostname)
+            or _has_unsafe_chars(ip_str)
+        ):
+            raise DockerExecutionError(f"Invalid DNS pin entry: {hostname!r} -> {ip_str!r}")
+        try:
+            ipaddress.ip_address(ip_str)
+        except ValueError as exc:
+            raise DockerExecutionError(f"Invalid pinned IP for --add-host: {ip_str!r}") from exc
+        args.extend(["--add-host", f"{hostname}:{ip_str}"])
+    return args
 
 
 def build_docker_command(
@@ -248,6 +274,9 @@ def build_docker_command(
 
     if policies.docker.add_host_gateway:
         cmd.extend(["--add-host", "host.docker.internal:host-gateway"])
+
+    if job.dns_pins:
+        cmd.extend(_build_dns_pin_args(job.dns_pins))
 
     if manifest.output is not None and manifest.output.mode == OutputMode.FILE:
         if job.out_dir is None:

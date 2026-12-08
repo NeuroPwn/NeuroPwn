@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import importlib.util
 import ipaddress
 import json
 import os
 import re
 import shutil
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -156,3 +159,217 @@ async def test_mcp_mock_discovery_and_call(tmp_path: Path) -> None:
             assert payload["status"] == "success"
             assert payload["evidence_file"] is not None
             assert payload["data"] == json.loads(MOCK_FIXTURE.read_text("utf-8"))["data"]
+
+
+# ---------------------------------------------------------------------------
+# HTTP redirect bypass tests (local server; the tool must never follow redirects)
+# ---------------------------------------------------------------------------
+
+_CORS_SCAN_PATH = (
+    Path(__file__).resolve().parents[2] / "docker" / "images" / "cors_scan" / "cors_scan.py"
+)
+_spec = importlib.util.spec_from_file_location("cors_scan_tool", _CORS_SCAN_PATH)
+assert _spec is not None and _spec.loader is not None
+cors_scan = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cors_scan)
+
+
+class _CorsHarness:
+    """Two local servers: primary (SUT target) and secondary (out-of-scope lander)."""
+
+    def __init__(self) -> None:
+        self.primary_hits: list[str] = []
+        self.evil_hits: list[str] = []
+        self.evil_port = 0
+        harness = self
+
+        class Primary(BaseHTTPRequestHandler):
+            def log_message(self, *args: Any) -> None:
+                pass
+
+            def _send(self, code: int, headers: dict[str, str], body: bytes = b"") -> None:
+                self.send_response(code)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if body:
+                    self.wfile.write(body)
+
+            def do_GET(self) -> None:
+                harness.primary_hits.append(self.path)
+                origin = self.headers.get("Origin") or ""
+                if self.path == "/reflect":
+                    self._send(
+                        200,
+                        {
+                            "Access-Control-Allow-Origin": origin,
+                            "Access-Control-Allow-Credentials": "true",
+                        },
+                        b"ok",
+                    )
+                elif self.path == "/wildcard":
+                    self._send(200, {"Access-Control-Allow-Origin": "*"}, b"ok")
+                elif self.path == "/err-reflected":
+                    self._send(
+                        500,
+                        {
+                            "Access-Control-Allow-Origin": origin,
+                            "Access-Control-Allow-Credentials": "true",
+                        },
+                        b"boom",
+                    )
+                elif self.path == "/target":
+                    self._send(200, {"Access-Control-Allow-Origin": "*"}, b"landed")
+                elif self.path == "/redirect":
+                    self._send(302, {"Location": "/target"})
+                elif self.path == "/loop":
+                    self._send(302, {"Location": "/loop"})
+                elif self.path == "/redirect-external":
+                    self._send(
+                        302,
+                        {"Location": f"http://127.0.0.1:{harness.evil_port}/landed"},
+                    )
+                elif self.path == "/redirect-scheme":
+                    self._send(302, {"Location": f"https://127.0.0.1:{self.server.server_port}/landed"})
+                elif self.path == "/redirect-port":
+                    self._send(
+                        307,
+                        {"Location": f"http://127.0.0.1:{harness.evil_port}/landed"},
+                    )
+                else:
+                    self._send(404, {}, b"nope")
+
+        class Evil(BaseHTTPRequestHandler):
+            def log_message(self, *args: Any) -> None:
+                pass
+
+            def do_GET(self) -> None:
+                harness.evil_hits.append(self.path)
+                self.send_response(200)
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+        self.evil = ThreadingHTTPServer(("127.0.0.1", 0), Evil)
+        self.evil_port = self.evil.server_address[1]
+        self.primary = ThreadingHTTPServer(("127.0.0.1", 0), Primary)
+        self.primary_url = f"http://127.0.0.1:{self.primary.server_address[1]}"
+        self.evil_url = f"http://127.0.0.1:{self.evil_port}"
+        self._threads = [
+            threading.Thread(target=self.primary.serve_forever, daemon=True),
+            threading.Thread(target=self.evil.serve_forever, daemon=True),
+        ]
+        for th in self._threads:
+            th.start()
+
+    def close(self) -> None:
+        self.primary.shutdown()
+        self.evil.shutdown()
+        self.primary.server_close()
+        self.evil.server_close()
+
+
+@pytest.fixture()
+def cors_harness() -> Any:
+    h = _CorsHarness()
+    yield h
+    h.close()
+
+
+def test_redirect_not_followed_reported_blocked(cors_harness: _CorsHarness) -> None:
+    probe = cors_scan._probe(
+        cors_harness.primary_url + "/redirect", "GET", "https://evil.example", {}
+    )
+    assert probe["status"] == 302
+    assert probe["redirect_blocked"] is True
+    assert probe["redirect_location"] == "/target"
+    assert "/target" not in cors_harness.primary_hits, "redirect target must never be requested"
+
+
+def test_out_of_scope_redirect_not_followed(cors_harness: _CorsHarness) -> None:
+    probe = cors_scan._probe(
+        cors_harness.primary_url + "/redirect-external", "GET", "https://evil.example", {}
+    )
+    assert probe["status"] == 302
+    assert probe["redirect_blocked"] is True
+    assert probe["redirect_location"] == f"{cors_harness.evil_url}/landed"
+    assert cors_harness.evil_hits == [], "out-of-scope redirect target must never be requested"
+
+
+def test_redirect_loop_terminates_immediately(cors_harness: _CorsHarness) -> None:
+    probe = cors_scan._probe(cors_harness.primary_url + "/loop", "GET", "https://evil.example", {})
+    assert probe["status"] == 302
+    assert probe["redirect_blocked"] is True
+    assert probe["redirect_location"] == "/loop"
+    assert cors_harness.primary_hits.count("/loop") == 1, "exactly one request, no follow-up"
+
+
+def test_scheme_changing_redirect_not_followed(cors_harness: _CorsHarness) -> None:
+    probe = cors_scan._probe(
+        cors_harness.primary_url + "/redirect-scheme", "GET", "https://evil.example", {}
+    )
+    assert probe["status"] == 302
+    assert probe["redirect_blocked"] is True
+    assert str(probe["redirect_location"]).startswith("https://")
+    assert "/landed" not in cors_harness.primary_hits
+
+
+def test_port_changing_redirect_not_followed(cors_harness: _CorsHarness) -> None:
+    probe = cors_scan._probe(
+        cors_harness.primary_url + "/redirect-port", "GET", "https://evil.example", {}
+    )
+    assert probe["status"] == 307
+    assert probe["redirect_blocked"] is True
+    assert cors_harness.evil_hits == []
+
+
+def test_normal_200_responses_still_classified(cors_harness: _CorsHarness) -> None:
+    probe = cors_scan._probe(
+        cors_harness.primary_url + "/reflect", "GET", "https://evil.example", {}
+    )
+    assert probe["status"] == 200
+    assert "redirect_blocked" not in probe, "non-redirect JSON must stay backward compatible"
+    out = cors_scan._classify(probe, "https://evil.example")
+    assert out["reflected"] is True
+    assert out["wildcard"] is False
+    assert out["credentialed_reflection"] is True
+
+    probe_w = cors_scan._probe(
+        cors_harness.primary_url + "/wildcard", "GET", "https://evil.example", {}
+    )
+    out_w = cors_scan._classify(probe_w, "https://evil.example")
+    assert out_w["wildcard"] is True
+    assert out_w["reflected"] is False
+
+
+def test_error_responses_still_classified(cors_harness: _CorsHarness) -> None:
+    probe = cors_scan._probe(
+        cors_harness.primary_url + "/err-reflected", "GET", "https://evil.example", {}
+    )
+    assert probe["status"] == 500
+    out = cors_scan._classify(probe, "https://evil.example")
+    assert out["reflected"] is True
+    assert out["credentialed_reflection"] is True
+
+
+def test_cli_output_shape_backward_compatible(
+    cors_harness: _CorsHarness,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["cors_scan", "--origin", "https://evil.example", f"{cors_harness.primary_url}/reflect"],
+    )
+    rc = cors_scan.main()
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert set(payload.keys()) == {"url", "checks", "summary"}
+    assert len(payload["checks"]) == 3
+    for entry in payload["checks"]:
+        for key in ("method", "origin", "status", "acao", "acac", "acah", "acam"):
+            assert key in entry
+    assert payload["summary"]["reflection"] is True

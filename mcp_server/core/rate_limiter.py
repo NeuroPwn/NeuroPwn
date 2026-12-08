@@ -78,8 +78,18 @@ class TokenBucket:
             time.sleep(max(0.001, sleep_for))
 
 
+NO_DOS_MAX_RATE_RPS = 50
+
+
 def effective_rate(scope_cfg: ScopeConfig, limit: int | None = None) -> int:
-    """Compute effective integer requests-per-second rate (>= 1)."""
+    """Compute effective integer requests-per-second rate (>= 1).
+
+    Under ``ScopeConfig.no_dos`` the rate is bounded to ``NO_DOS_MAX_RATE_RPS``
+    so requests can never disable rate limiting or exceed the safe ceiling.
+    """
+    rate = max(1, int(scope_cfg.max_rate_rps))
     if limit is not None:
-        return max(1, min(int(scope_cfg.max_rate_rps), int(limit)))
-    return max(1, int(scope_cfg.max_rate_rps))
+        rate = min(rate, int(limit))
+    if scope_cfg.no_dos:
+        rate = min(rate, NO_DOS_MAX_RATE_RPS)
+    return max(1, rate)

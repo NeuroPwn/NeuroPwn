@@ -260,32 +260,12 @@
     "args_run_httpx": {
       "type": "object",
       "additionalProperties": false,
+      "required": [
+        "url"
+      ],
       "properties": {
-        "urls": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 50,
-          "uniqueItems": true,
-          "items": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/url"
-              },
-              {
-                "$ref": "#/$defs/host"
-              }
-            ]
-          }
-        },
         "url": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/url"
-            },
-            {
-              "$ref": "#/$defs/host"
-            }
-          ]
+          "$ref": "#/$defs/url"
         },
         "profile": {
           "enum": [
@@ -294,19 +274,7 @@
           ],
           "default": "probe"
         }
-      },
-      "oneOf": [
-        {
-          "required": [
-            "urls"
-          ]
-        },
-        {
-          "required": [
-            "url"
-          ]
-        }
-      ]
+      }
     },
     "args_run_whatweb": {
       "type": "object",
@@ -346,7 +314,8 @@
           "default": "quick"
         },
         "ports": {
-          "$ref": "#/$defs/port_list"
+          "$ref": "#/$defs/port_list",
+          "default": "1-1000"
         }
       }
     },
@@ -358,14 +327,7 @@
       ],
       "properties": {
         "target": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/url"
-            },
-            {
-              "$ref": "#/$defs/host"
-            }
-          ]
+          "$ref": "#/$defs/url"
         },
         "severity": {
           "type": "array",
@@ -431,7 +393,8 @@
           "$ref": "#/$defs/host"
         },
         "ports": {
-          "$ref": "#/$defs/port_list"
+          "$ref": "#/$defs/port_list",
+          "default": "1-1000"
         },
         "script_set": {
           "enum": [
@@ -472,21 +435,19 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "url",
-        "profile"
+        "url"
       ],
       "properties": {
         "url": {
-          "type": "string",
-          "minLength": 8,
-          "maxLength": 2048
+          "$ref": "#/$defs/url"
         },
         "profile": {
           "enum": [
             "dir_discovery",
             "param_discovery_get",
             "vhost"
-          ]
+          ],
+          "default": "dir_discovery"
         },
         "wordlist": {
           "enum": [
@@ -510,13 +471,15 @@
           "items": {
             "enum": [
               200,
+              201,
               204,
               301,
               302,
               307,
               401,
               403,
-              405
+              405,
+              500
             ]
           }
         },
@@ -527,9 +490,13 @@
             404
           ],
           "items": {
-            "type": "integer",
-            "minimum": 100,
-            "maximum": 599
+            "enum": [
+              400,
+              404,
+              429,
+              500,
+              503
+            ]
           }
         },
         "filter_size": {
@@ -784,7 +751,8 @@
         },
         "origin": {
           "type": "string",
-          "pattern": "^(null|https?://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?)$"
+          "pattern": "^(null|https?://[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?)$",
+          "default": "https://evil.example"
         },
         "profile": {
           "enum": [
@@ -826,12 +794,6 @@
               "kid_jku_anomalies"
             ]
           }
-        },
-        "wordlist": {
-          "enum": [
-            "jwt-secrets-small.txt"
-          ],
-          "default": "jwt-secrets-small.txt"
         }
       }
     }

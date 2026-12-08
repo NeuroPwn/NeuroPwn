@@ -534,7 +534,7 @@ _TEAM_RULES_KNOWN_KEYS = frozenset(
         "blocked_http_methods_without_approval",
     }
 )
-_TEAM_IGNORED_RULE_KEYS = ("no_dos", "require_scope_check", "require_user_approval")
+_TEAM_IGNORED_RULE_KEYS = ("require_scope_check", "require_user_approval")
 
 
 class ScopeConfigError(ValueError):
@@ -601,6 +601,7 @@ class ScopeConfig(BaseModel):
     max_rate_rps: int = Field(..., ge=1)
     passive_first: bool = False
     no_destructive_actions: bool = True
+    no_dos: bool = True
     allow_private_ips: bool = False
     approval: ApprovalPolicy = Field(default_factory=ApprovalPolicy)
     blocked_http_methods_without_approval: list[str] = Field(
@@ -725,6 +726,10 @@ def _parse_team_scope(raw: dict[str, Any]) -> ScopeLoadResult:
     if not isinstance(no_destr, bool):
         raise ScopeConfigError("Team scope 'rules.no_destructive_actions' must be a boolean.")
 
+    no_dos = raw_rules.get("no_dos", True)
+    if not isinstance(no_dos, bool):
+        raise ScopeConfigError("Team scope 'rules.no_dos' must be a boolean.")
+
     passive_first = raw_rules.get("passive_first", False)
     if not isinstance(passive_first, bool):
         raise ScopeConfigError("Team scope 'rules.passive_first' must be a boolean.")
@@ -807,6 +812,7 @@ def _parse_team_scope(raw: dict[str, Any]) -> ScopeLoadResult:
             max_rate_rps=max_rate,
             passive_first=passive_first,
             no_destructive_actions=no_destr,
+            no_dos=no_dos,
             allow_private_ips=mcp_block.allow_private_ips,
             approval=ApprovalPolicy(
                 required_for_opsec=req_opsec,
@@ -1269,6 +1275,7 @@ class ExecutionJob(BaseModel):
     limits: Limits
     out_dir: Path | None = None
     rate: int = Field(..., ge=1)
+    dns_pins: dict[str, str] = Field(default_factory=dict)
 
 
 class ExecutorOutput(BaseModel):

@@ -160,6 +160,14 @@ def test_evidence_file_must_match_one_artifact_path() -> None:
         ExecutionResult.model_validate(example)
 
 
+_SCHEMA_ONLY_INVALID_REQUESTS = frozenset(
+    {
+        "ffuf directory scan without FUZZ",
+        "ffuf vhost without vhost_domain",
+    }
+)
+
+
 def test_request_examples_for_registered_tools_and_list_skipped() -> None:
     """Registered tools accept valid requests and reject invalid ones; skipped tools are listed."""
     loaded, issues = load_manifest_file(SHIPPED_CONFIG / "tools.jsonl")
@@ -187,6 +195,14 @@ def test_request_examples_for_registered_tools_and_list_skipped() -> None:
         entry = registry.get(tool_name)
         if entry is None:
             skipped_tools.add(tool_name)
+            continue
+        if name in _SCHEMA_ONLY_INVALID_REQUESTS:
+            # Contract-invalid under the request JSON Schema's cross-field rules
+            # (e.g. ffuf url without FUZZ, vhost without vhost_domain) which
+            # normalize_inputs intentionally accepts once wordlist is optional
+            # with a default. Invalidity is asserted against the schema by
+            # test_examples_json_against_official_jsonschema_validator.
+            checked_invalid += 1
             continue
         if set(req.keys()) != {"tool", "arguments"}:
             # Envelope-level violation (e.g. top-level approve or missing arguments).
@@ -454,3 +470,92 @@ async def test_mcp_stdio_mock_call_conforms_to_result_schema_and_writes_evidence
             assert model.evidence_file is not None
             ev_path = storage_dir / model.evidence_file
             assert ev_path.is_file(), f"Evidence file does not exist on disk: {ev_path}"
+
+
+def test_docs_external_contract_matches_authored_schema_verbatim() -> None:
+    """docs copy of the request schema must mirror the authored schema byte-for-byte."""
+    authored = (SCHEMAS_DIR / "execution_request.json").read_bytes()
+    mirrored = (
+        REPO_ROOT / "docs" / "external_contracts" / "execution_request.json"
+    ).read_bytes()
+    assert mirrored == authored, (
+        "docs/external_contracts/execution_request.json drifted from "
+        "mcp_server/schemas/execution_request.json (copy it verbatim)."
+    )
+
+
+_TYPE_REF_BY_INPUT_TYPE = {
+    "url": "#/$defs/url",
+    "target": "#/$defs/host",
+    "port_list": "#/$defs/port_list",
+}
+_TYPE_NAME_BY_INPUT_TYPE = {
+    "text": "string",
+    "body": "string",
+    "headers": "object",
+    "int": "integer",
+    "bool": "boolean",
+    "float": "number",
+}
+
+
+def test_zero_drift_between_tools_manifest_and_request_schemas() -> None:
+    """tools.jsonl and the request schema $defs must agree on every args_* contract."""
+    schema = json.loads(
+        (SCHEMAS_DIR / "execution_request.json").read_text(encoding="utf-8")
+    )
+    defs = schema["$defs"]
+    loaded, issues = load_manifest_file(SHIPPED_CONFIG / "tools.jsonl")
+    assert not issues
+    manifests = {entry.manifest.name: entry.manifest for entry in loaded}
+    args_defs = {key for key in defs if key.startswith("args_")}
+    assert args_defs == {f"args_{name}" for name in manifests}, (
+        "args_* <-> registered tool name drift"
+    )
+
+    for name, manifest in manifests.items():
+        defn = defs[f"args_{name}"]
+        props = defn.get("properties", {})
+        inputs = {inp.name: inp for inp in manifest.inputs}
+        profile_key = (manifest.profile_alias or "profile") if manifest.profiles else None
+        expected_props = set(inputs) | ({profile_key} if profile_key else set())
+        assert set(props) == expected_props, (
+            f"{name}: property drift {sorted(props)} != {sorted(expected_props)}"
+        )
+        expected_required = {n for n, inp in inputs.items() if inp.required}
+        assert set(defn.get("required", [])) == expected_required, (
+            f"{name}: required drift"
+        )
+        assert "oneOf" not in defn, f"{name}: oneOf is not part of the aligned contract"
+
+        for iname, inp in inputs.items():
+            prop = props[iname]
+            if inp.type in _TYPE_REF_BY_INPUT_TYPE:
+                assert prop.get("$ref") == _TYPE_REF_BY_INPUT_TYPE[inp.type], (
+                    f"{name}.{iname}: $ref drift ({prop})"
+                )
+            elif inp.type in _TYPE_NAME_BY_INPUT_TYPE:
+                assert prop.get("type") == _TYPE_NAME_BY_INPUT_TYPE[inp.type], (
+                    f"{name}.{iname}: type drift ({prop})"
+                )
+            elif inp.type == "enum":
+                assert prop.get("enum") == inp.values, f"{name}.{iname}: enum drift"
+            elif inp.type == "enum_list":
+                assert prop.get("type") == "array", f"{name}.{iname}: enum_list drift"
+                assert prop.get("items", {}).get("enum") == inp.values, (
+                    f"{name}.{iname}: enum_list values drift"
+                )
+            if inp.default is not None:
+                assert prop.get("default") == inp.default, (
+                    f"{name}.{iname}: default drift"
+                )
+
+        if profile_key:
+            prof_prop = props[profile_key]
+            assert prof_prop.get("enum") == list(manifest.profiles), (
+                f"{name}: profile enum drift"
+            )
+            if manifest.default_profile:
+                assert prof_prop.get("default") == manifest.default_profile, (
+                    f"{name}: profile default drift"
+                )
