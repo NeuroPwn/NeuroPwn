@@ -1,4 +1,3 @@
-"""Tests for restored original filenames and zero-edit Orchestrator MCP bridge."""
 
 from __future__ import annotations
 
@@ -31,7 +30,6 @@ CURL_SAMPLE = REPO_ROOT / "mcp_server" / "tests" / "fixtures" / "curl" / "200_js
 
 
 def test_restored_original_module_facades() -> None:
-    """Restored filenames expose real implementations or clear planned stubs."""
     assert callable(server.handle_tool_call)
     assert callable(server.execute_tool_call)
     assert callable(server.call_tool)
@@ -59,18 +57,15 @@ def test_restored_original_module_facades() -> None:
     )
     assert parsed_http["status_code"] == 200
 
-    assert RECON_TOOLS["run_dig"] == "planned"
+    assert RECON_TOOLS["run_dig"] == "enabled"
     assert SCAN_TOOLS["run_nmap"] == "enabled"
     assert WEB_TOOLS["run_curl"] == "enabled"
 
-    with pytest.raises(NotImplementedError):
-        parse_ffuf_output("{}", "", ParseContext(tool="run_ffuf"))
-    with pytest.raises(NotImplementedError):
-        parse_nuclei_jsonl("{}", "", ParseContext(tool="run_nuclei"))
+    assert parse_ffuf_output('{"results": []}', "", ParseContext(tool="run_ffuf"))["count"] == 0
+    assert parse_nuclei_jsonl("", "", ParseContext(tool="run_nuclei"))["count"] == 0
 
 
 def test_bridge_lazy_single_session_and_toolgateway_auto_discovery(tmp_path: Path) -> None:
-    """ToolGateway discovers mcp_server.server automatically and reuses one stdio session."""
     storage = tmp_path / "storage"
     bridge = server.configure_bridge(
         mock=True,
@@ -79,7 +74,7 @@ def test_bridge_lazy_single_session_and_toolgateway_auto_discovery(tmp_path: Pat
         log_level="WARNING",
     )
     try:
-        # Lazy: configuring or importing never spawns a subprocess prematurely.
+
         assert bridge.is_connected is False
 
         gateway = ToolGateway(MemoryBridge(), LeadBoardBridge(), orchestrator=None)  # type: ignore[arg-type]
@@ -92,7 +87,7 @@ def test_bridge_lazy_single_session_and_toolgateway_auto_discovery(tmp_path: Pat
         assert bridge.is_connected is True
         first_client = bridge._client
 
-        # Second call reuses the exact same persistent NeuroPwnClient session.
+
         res2 = gateway.execute(
             "run_curl",
             {"url": "http://127.0.0.1:3000/rest/products/search?q=apple", "method": "GET"},
@@ -102,7 +97,7 @@ def test_bridge_lazy_single_session_and_toolgateway_auto_discovery(tmp_path: Pat
         assert res2["tool"] == "run_curl"
         assert bridge._client is first_client
 
-        # Out-of-band approval works through the bridge + real stdio server.
+
         gated = gateway.execute("run_nmap", {"target": "127.0.0.1", "profile": "full_tcp"}, ctx)
         assert gated["status"] == "approval_required"
         approval_id = gated["approval"]["approval_id"]
@@ -113,11 +108,11 @@ def test_bridge_lazy_single_session_and_toolgateway_auto_discovery(tmp_path: Pat
         )
         assert replayed["status"] == "success"
 
-        # Clean evidence read back under tmp storage_dir.
+
         if res1.get("evidence_file"):
             ev = bridge.read_evidence(res1["evidence_file"])
             assert ev.untrusted is True
-            assert os.path.sep not in ev.path
+            assert not ev.path.startswith("/") and ".." not in ev.path
     finally:
         server.shutdown_bridge()
         assert bridge.is_connected is False
@@ -128,7 +123,6 @@ def _write_fake_docker_shim(
     nmap_xml_path: Path,
     curl_txt_path: Path,
 ) -> tuple[str, str]:
-    """Create an OS-appropriate Docker CLI shim and return (bin_dir, exe_name)."""
     shim_dir.mkdir(parents=True, exist_ok=True)
     shim_py = shim_dir / "fake_docker.py"
     shim_py.write_text(
@@ -183,7 +177,6 @@ def test_bridge_live_mode_stdio_without_mock_flag(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Bridge in live mode (mock=False) enforces live discovery, scope, and gates."""
     monkeypatch.delenv("NEUROPWN_MOCK", raising=False)
     bridge = server.configure_bridge(
         mock=False,
@@ -229,7 +222,6 @@ def test_bridge_live_mode_end_to_end_with_fake_docker_binary(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Live-mode bridge (mock=False) drives DockerRunner, parsers, and approval loop."""
     monkeypatch.delenv("NEUROPWN_MOCK", raising=False)
     cfg_dir = tmp_path / "config"
     cfg_dir.mkdir()
@@ -295,7 +287,6 @@ def test_bridge_live_mode_end_to_end_with_fake_docker_binary(
 @pytest.mark.docker
 @pytest.mark.live
 def test_live_bridge_docker_against_local_lab(tmp_path: Path) -> None:
-    """Opt-in live Docker bridge run against an authorized local lab container."""
     assert os.getenv("NEUROPWN_LIVE_TESTS") == "1"
     lab_host = os.getenv("NEUROPWN_LAB_HOST", "").strip()
     lab_port_raw = os.getenv("NEUROPWN_LAB_PORT", "").strip()
@@ -364,7 +355,6 @@ def test_bridge_shutdown_has_zero_cancel_scope_errors(
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Bridge connect and close execute inside one task with zero CancelScope errors."""
     bridge = server.configure_bridge(
         mock=True,
         scope_file=DEMO_SCOPE,

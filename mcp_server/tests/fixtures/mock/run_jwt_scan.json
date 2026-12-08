@@ -1,0 +1,35 @@
+{
+  "data": {
+    "object": {
+      "header": {
+        "alg": "none"
+      },
+      "claim_names": [
+        "exp",
+        "sub"
+      ],
+      "checks": [
+        {
+          "name": "alg_none",
+          "verdict": "FAIL",
+          "detail": "alg='none' with empty/none signature"
+        },
+        {
+          "name": "claims",
+          "verdict": "WARN",
+          "detail": "exp in the past"
+        },
+        {
+          "name": "weak_secret",
+          "verdict": "PASS",
+          "detail": "alg=NONE not HMAC; skip"
+        },
+        {
+          "name": "kid_jku_anomalies",
+          "verdict": "PASS",
+          "detail": "no kid/jku anomalies"
+        }
+      ]
+    }
+  }
+}

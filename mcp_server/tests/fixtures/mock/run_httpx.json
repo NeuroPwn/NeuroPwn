@@ -1,1 +1,17 @@
-{"data":{"items":[{"url":"http://127.0.0.1:3000/","status_code":200,"title":"Juice Shop"}],"count":1,"skipped_lines":0}}
+{
+  "data": {
+    "items": [
+      {
+        "url": "http://127.0.0.1:3000/",
+        "status_code": 200,
+        "title": "Test App",
+        "tech": [
+          "Express",
+          "nginx"
+        ]
+      }
+    ],
+    "count": 1,
+    "skipped_lines": 0
+  }
+}

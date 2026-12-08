@@ -1,0 +1,11 @@
+{
+  "data": {
+    "lines": [
+      "Domain Name: EXAMPLE.LOCAL",
+      "Registrar: Test Registrar",
+      "Creation Date: 2020-01-01T00:00:00Z"
+    ],
+    "line_count": 3,
+    "truncated": false
+  }
+}

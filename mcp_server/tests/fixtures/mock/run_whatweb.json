@@ -1,0 +1,16 @@
+{
+  "data": {
+    "items": [
+      {
+        "target": "http://127.0.0.1:3000/",
+        "http_status": 200,
+        "plugins": {
+          "HTTPServer": {
+            "version": "1.24.0",
+            "string": "nginx"
+          }
+        }
+      }
+    ]
+  }
+}

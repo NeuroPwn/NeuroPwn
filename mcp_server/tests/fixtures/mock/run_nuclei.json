@@ -1,0 +1,17 @@
+{
+  "data": {
+    "findings": [
+      {
+        "template_id": "prometheus-metrics",
+        "name": "Prometheus Metrics",
+        "severity": "medium",
+        "type": "http",
+        "host": "http://127.0.0.1:3000",
+        "matched_at": "http://127.0.0.1:3000/metrics",
+        "timestamp": "2026-12-08T10:00:00Z"
+      }
+    ],
+    "count": 1,
+    "skipped_lines": 0
+  }
+}

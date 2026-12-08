@@ -20,16 +20,13 @@
         "tool": "run_dig",
         "arguments": {
           "domain": "example.com",
-          "record_type": "ALL"
+          "record_type": "ANY"
         }
       },
-      "run_httpx two targets": {
+      "run_httpx probe": {
         "tool": "run_httpx",
         "arguments": {
-          "urls": [
-            "http://localhost:3000",
-            "localhost"
-          ],
+          "url": "http://localhost:3000",
           "profile": "tech"
         }
       },

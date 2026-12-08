@@ -1,0 +1,24 @@
+{
+  "data": {
+    "results": [
+      {
+        "input": "http://127.0.0.1:3000/FUZZ",
+        "url": "http://127.0.0.1:3000/admin",
+        "host": "127.0.0.1",
+        "port": 3000,
+        "status": 200,
+        "length": 4812,
+        "words": 731,
+        "lines": 189,
+        "redirectlocation": "",
+        "content-type": "text/html"
+      }
+    ],
+    "count": 1,
+    "config": {
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/FUZZ",
+      "wordlist": "/opt/wordlists/common.txt"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "data": {
+    "object": {
+      "url": "http://127.0.0.1:3000/",
+      "checks": [
+        {
+          "method": "GET",
+          "origin": "https://evil.example",
+          "status": 200,
+          "acao": "https://evil.example",
+          "acac": "true",
+          "acah": null,
+          "acam": null,
+          "reflected": true,
+          "wildcard": false,
+          "credentialed_reflection": true
+        },
+        {
+          "method": "GET",
+          "origin": "null",
+          "status": 200,
+          "acao": "null",
+          "acac": null,
+          "acah": null,
+          "acam": null,
+          "reflected": true,
+          "wildcard": false,
+          "credentialed_reflection": false
+        }
+      ],
+      "summary": {
+        "reflection": true,
+        "wildcard": false,
+        "null_origin": true,
+        "credentialed": true
+      }
+    }
+  }
+}

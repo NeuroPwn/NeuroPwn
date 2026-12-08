@@ -1,0 +1,28 @@
+{
+  "data": {
+    "hosts": [
+      {
+        "address": "127.0.0.1",
+        "hostnames": [
+          "api.example.local"
+        ],
+        "status": "up",
+        "ports": [
+          {
+            "port": 80,
+            "protocol": "tcp",
+            "state": "open",
+            "service": "http",
+            "product": "nginx",
+            "version": "1.24.0",
+            "extrainfo": ""
+          }
+        ]
+      }
+    ],
+    "summary": {
+      "hosts_up": 1,
+      "open_ports": 1
+    }
+  }
+}

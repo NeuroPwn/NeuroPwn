@@ -1,0 +1,13 @@
+{
+  "data": {
+    "lines": [
+      "sqlmap resumed the following injection point(s):",
+      "---",
+      "Parameter: id (GET)",
+      "    Type: boolean-based blind",
+      "---"
+    ],
+    "line_count": 5,
+    "truncated": false
+  }
+}
