@@ -1,4 +1,3 @@
-"""Tests for manifest_loader and manifest_validator rules V1-V16."""
 
 from __future__ import annotations
 
@@ -76,7 +75,7 @@ def test_real_tools_jsonl_loads_clean() -> None:
     assert load_issues == []
     valid, val_issues = validate_loaded_tools(loaded, policies)
     assert val_issues == []
-    assert [t.manifest.name for t in valid] == ["run_nmap", "run_curl"]
+    assert [t.manifest.name for t in valid] == ["run_nmap", "run_curl", "run_dig", "run_whois", "run_subfinder", "run_whatweb", "run_jwt_scan", "run_httpx", "run_ffuf", "run_cors_scan", "run_nuclei", "run_nmap_vuln", "run_nikto", "run_sqlmap", "run_dalfox"]
 
 
 def test_loader_handles_bom_crlf_long_lines_and_partial_failures(tmp_path: Path) -> None:

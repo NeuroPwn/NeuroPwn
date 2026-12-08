@@ -1,0 +1,10 @@
+{
+  "data": {
+    "lines": [
+      "api.example.local",
+      "www.example.local"
+    ],
+    "line_count": 2,
+    "truncated": false
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "data": {
+    "lines": [
+      "example.local.\t300\tIN\tA\t127.0.0.1",
+      "example.local.\t300\tIN\tMX\t10 mail.example.local."
+    ],
+    "line_count": 2,
+    "truncated": false
+  }
+}

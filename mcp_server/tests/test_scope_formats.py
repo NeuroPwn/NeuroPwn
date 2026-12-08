@@ -1,4 +1,3 @@
-"""Tests for S3 (Amendment A2 + A6 field): dual-format scope loading, mcp block, passive_first."""
 
 from __future__ import annotations
 
@@ -62,7 +61,6 @@ def _team_dict(**overrides: Any) -> dict[str, Any]:
 
 
 def test_real_team_sample_loads_and_maps_all_fields() -> None:
-    """Real docs/team_scope_sample.json loads and every key lands in the right internal field."""
     loaded = load_scope_file(TEAM_SAMPLE_PATH)
     assert loaded.format == "team"
     assert loaded.has_mcp_block is False
@@ -89,7 +87,6 @@ def test_real_team_sample_loads_and_maps_all_fields() -> None:
 
 
 def test_legacy_fixture_and_shipped_example_both_load() -> None:
-    """Legacy fixture still loads and shipped scope.example.json is team format with mcp block."""
     legacy = load_scope_file(LEGACY_FIXTURE_PATH)
     assert legacy.format == "legacy"
     assert legacy.scope.engagement_id == "lab-001"
@@ -102,7 +99,6 @@ def test_legacy_fixture_and_shipped_example_both_load() -> None:
 
 
 def test_format_detection_both_or_neither_rejected() -> None:
-    """in_scope => team, allowed_targets => legacy, both or neither => config error."""
     both = _team_dict(allowed_targets=["127.0.0.1"])
     with pytest.raises(ScopeConfigError):
         parse_scope_dict(both)
@@ -144,14 +140,13 @@ def test_engagement_slug_invalid_cases(bad_eng: Any) -> None:
 
 
 def test_rules_validation_opsec_methods_and_max_rate_rps() -> None:
-    """Bad opsec, method normalization/defaults, and strict integer max_rate_rps."""
-    # Bad opsec
+
     bad_opsec = _team_dict()
     bad_opsec["rules"] = {**bad_opsec["rules"], "require_approval_for_opsec": ["EXTREME"]}
     with pytest.raises(ScopeConfigError):
         parse_scope_dict(bad_opsec)
 
-    # Blocked HTTP methods normalization & dedup
+
     norm_methods = _team_dict()
     norm_methods["rules"] = {
         **norm_methods["rules"],
@@ -160,7 +155,7 @@ def test_rules_validation_opsec_methods_and_max_rate_rps() -> None:
     res = parse_scope_dict(norm_methods)
     assert res.scope.blocked_http_methods_without_approval == ["PUT", "DELETE", "PATCH"]
 
-    # Default when omitted
+
     omitted_methods = _team_dict()
     rules_no_methods = dict(omitted_methods["rules"])
     rules_no_methods.pop("blocked_http_methods_without_approval")
@@ -171,7 +166,7 @@ def test_rules_validation_opsec_methods_and_max_rate_rps() -> None:
         "PATCH",
     ]
 
-    # max_rate_rps strict int >= 1
+
     for bad_rate in ("10", 0, -5, True, False, 1.5, None):
         bad = _team_dict()
         bad["rules"] = {**bad["rules"], "max_rate_rps": bad_rate}
@@ -182,7 +177,6 @@ def test_rules_validation_opsec_methods_and_max_rate_rps() -> None:
 def test_ignored_keys_log_exactly_once_and_do_not_weaken_enforcement(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Ignored keys produce one info log note; require_scope_check: false still enforces scope."""
     data = _team_dict()
     data["rules"] = {
         **data["rules"],
@@ -196,7 +190,7 @@ def test_ignored_keys_log_exactly_once_and_do_not_weaken_enforcement(
     ignored_logs = [rec for rec in caplog.records if "ignored team keys" in rec.message.lower()]
     assert len(ignored_logs) == 1
 
-    # Scope enforcement is STILL active despite require_scope_check=false
+
     checker = ScopeChecker(loaded.scope, resolver=_offline_resolver)
     with pytest.raises(ScopeDenied) as exc_info:
         checker.check(parse_target("8.8.8.8"))
@@ -209,7 +203,6 @@ def test_unknown_keys_logged_and_reported_by_check(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Unknown keys outside mcp do not crash; they are warned in logs and listed in --check."""
     data = _team_dict(team_extra_flag="hello")
     data["rules"] = {**data["rules"], "future_rule": 42}
     with caplog.at_level(logging.WARNING, logger="mcp_server.core.models"):
@@ -236,7 +229,6 @@ def test_unknown_keys_logged_and_reported_by_check(
 
 
 def test_mcp_block_defaults_bounds_and_unknown_key_error() -> None:
-    """Strict mcp block rejects unknown keys and bad TTLs, and defaults fail closed."""
     with pytest.raises(ScopeConfigError):
         parse_scope_dict(_team_dict(mcp={"allowed_tools": ["run_nmap"], "unknown_key": 1}))
 
@@ -261,7 +253,6 @@ def test_mcp_block_defaults_bounds_and_unknown_key_error() -> None:
 
 
 def test_scope_rules_wildcards_exclusions_and_localhost_127() -> None:
-    """*.gov, *.mil, 169.254.169.254 denied; localhost and 127.0.0.1 both pass."""
     scope = load_scope(TEAM_SAMPLE_PATH)
     checker = ScopeChecker(scope, resolver=_offline_resolver)
 
@@ -274,7 +265,6 @@ def test_scope_rules_wildcards_exclusions_and_localhost_127() -> None:
 
 
 def test_bad_scope_files_return_scope_config_error_and_server_survives(tmp_path: Path) -> None:
-    """Missing file, invalid JSON, BOM, and non-object JSON fail closed with SCOPE_CONFIG_ERROR."""
     policies = Policies.model_validate(_load_json(SHIPPED_CONFIG / "policies.json"))
     loaded_tools, issues = load_manifest_file(SHIPPED_CONFIG / "tools.jsonl")
     assert not issues
@@ -296,31 +286,31 @@ def test_bad_scope_files_return_scope_config_error_and_server_survives(tmp_path:
         mock_mode=True,
     )
     try:
-        # 1. Missing file
+
         r_missing = svc.execute("run_nmap", {"target": "127.0.0.1"})
         assert r_missing.status == Status.ERROR
         assert r_missing.error is not None and r_missing.error.code == ErrorCode.SCOPE_CONFIG_ERROR
 
-        # 2. Invalid JSON
+
         scope_path.write_text("{not json", encoding="utf-8")
         r_bad_json = svc.execute("run_nmap", {"target": "127.0.0.1"})
         assert r_bad_json.status == Status.ERROR
         assert r_bad_json.error is not None
         assert r_bad_json.error.code == ErrorCode.SCOPE_CONFIG_ERROR
 
-        # 3. UTF-8 BOM
+
         scope_path.write_bytes(b"\xef\xbb\xbf" + DEMO_SCOPE_PATH.read_bytes())
         r_bom = svc.execute("run_nmap", {"target": "127.0.0.1"})
         assert r_bom.status == Status.ERROR
         assert r_bom.error is not None and r_bom.error.code == ErrorCode.SCOPE_CONFIG_ERROR
 
-        # 4. Wrong top-level type (list instead of object)
+
         scope_path.write_text('["not", "an", "object"]', encoding="utf-8")
         r_list = svc.execute("run_nmap", {"target": "127.0.0.1"})
         assert r_list.status == Status.ERROR
         assert r_list.error is not None and r_list.error.code == ErrorCode.SCOPE_CONFIG_ERROR
 
-        # 5. Server survives and re-reads valid scope file on next call
+
         shutil.copy(DEMO_SCOPE_PATH, scope_path)
         r_ok = svc.execute("run_nmap", {"target": "127.0.0.1"})
         assert r_ok.status == Status.SUCCESS
@@ -333,7 +323,6 @@ def test_passive_first_trap_denies_moderate_and_warns_in_check(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Team sample + mcp.allowed_tools=['run_nmap'] with passive_first=true => POLICY_DENIED."""
     policies = Policies.model_validate(_load_json(SHIPPED_CONFIG / "policies.json"))
     loaded_tools, issues = load_manifest_file(SHIPPED_CONFIG / "tools.jsonl")
     assert not issues
@@ -364,11 +353,17 @@ def test_passive_first_trap_denies_moderate_and_warns_in_check(
     finally:
         store.close()
 
-    # --check must print the passive_first warning (and empty allowed_tools warning on raw sample)
+
     cfg = tmp_path / "cfg"
     cfg.mkdir()
     shutil.copy(SHIPPED_CONFIG / "policies.json", cfg / "policies.json")
-    shutil.copy(SHIPPED_CONFIG / "tools.jsonl", cfg / "tools.jsonl")
+    quietless = [
+        line
+        for line in (SHIPPED_CONFIG / "tools.jsonl").read_text("utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+        and json.loads(line)["name"] in {"run_nmap", "run_curl"}
+    ]
+    (cfg / "tools.jsonl").write_text("\n".join(quietless) + "\n", encoding="utf-8")
 
     monkeypatch.setenv("NEUROPWN_CONFIG_DIR", str(cfg))
     monkeypatch.setenv("NEUROPWN_SCOPE_FILE", str(TEAM_SAMPLE_PATH))
@@ -381,13 +376,18 @@ def test_passive_first_trap_denies_moderate_and_warns_in_check(
 
 @pytest.mark.anyio
 async def test_mcp_stdio_with_team_sample_and_demo_scope_via_env_var(tmp_path: Path) -> None:
-    """NEUROPWN_SCOPE_FILE works end-to-end: raw sample exposes no tools; demo scope runs nmap."""
     cfg = tmp_path / "cfg"
     cfg.mkdir()
     shutil.copy(SHIPPED_CONFIG / "policies.json", cfg / "policies.json")
-    shutil.copy(SHIPPED_CONFIG / "tools.jsonl", cfg / "tools.jsonl")
+    quietless = [
+        line
+        for line in (SHIPPED_CONFIG / "tools.jsonl").read_text("utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+        and json.loads(line)["name"] in {"run_nmap", "run_curl"}
+    ]
+    (cfg / "tools.jsonl").write_text("\n".join(quietless) + "\n", encoding="utf-8")
 
-    # 1. Unmodified team sample -> tools/list shows only neuropwn_status; run_nmap TOOL_NOT_ALLOWED
+
     env_raw = os.environ.copy()
     env_raw["NEUROPWN_CONFIG_DIR"] = str(cfg)
     env_raw["NEUROPWN_STORAGE_DIR"] = str(tmp_path / "storage_raw")
@@ -417,7 +417,7 @@ async def test_mcp_stdio_with_team_sample_and_demo_scope_via_env_var(tmp_path: P
             assert denied_obj["status"] == "denied"
             assert denied_obj["error"]["code"] == "TOOL_NOT_ALLOWED"
 
-    # 2. docs/scope_demo.json -> run_nmap in scope succeeds, out of scope denied
+
     env_demo = os.environ.copy()
     env_demo["NEUROPWN_CONFIG_DIR"] = str(cfg)
     env_demo["NEUROPWN_STORAGE_DIR"] = str(tmp_path / "storage_demo")

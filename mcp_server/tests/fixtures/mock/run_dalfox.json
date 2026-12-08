@@ -1,0 +1,17 @@
+{
+  "data": {
+    "items": [
+      {
+        "type": "V",
+        "poc": "http://127.0.0.1:3000/?q=%3Cscript%3E",
+        "severity": "High",
+        "cwe": "CWE-79",
+        "message_name": "reflected XSS",
+        "param": "q",
+        "data": "q=%3Cscript%3E"
+      }
+    ],
+    "count": 1,
+    "skipped_lines": 0
+  }
+}

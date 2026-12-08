@@ -1,4 +1,3 @@
-"""Tests for shared parsers registry and json/jsonl/text parsers."""
 
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ from mcp_server.parsers import (
 
 
 def test_parser_registry_and_compatibility() -> None:
-    assert set(PARSERS.keys()) == {"json", "jsonl", "text", "nmap_xml", "http_response"}
+    assert set(PARSERS.keys()) == {"json", "jsonl", "text", "nmap_xml", "http_response", "ffuf_json", "nuclei_jsonl"}
     assert is_parser_compatible(OutputFormat.JSON, "json") is True
     assert is_parser_compatible(OutputFormat.JSONL, "jsonl") is True
     assert is_parser_compatible(OutputFormat.TEXT, "text") is True

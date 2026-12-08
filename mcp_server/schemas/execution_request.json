@@ -224,9 +224,9 @@
             "NS",
             "TXT",
             "SOA",
-            "ALL"
+            "ANY"
           ],
-          "default": "ALL"
+          "default": "ANY"
         },
         "nameserver": {
           "$ref": "#/$defs/host"
@@ -260,9 +260,6 @@
     "args_run_httpx": {
       "type": "object",
       "additionalProperties": false,
-      "required": [
-        "urls"
-      ],
       "properties": {
         "urls": {
           "type": "array",
@@ -280,6 +277,16 @@
             ]
           }
         },
+        "url": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/url"
+            },
+            {
+              "$ref": "#/$defs/host"
+            }
+          ]
+        },
         "profile": {
           "enum": [
             "probe",
@@ -287,7 +294,19 @@
           ],
           "default": "probe"
         }
-      }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "urls"
+          ]
+        },
+        {
+          "required": [
+            "url"
+          ]
+        }
+      ]
     },
     "args_run_whatweb": {
       "type": "object",

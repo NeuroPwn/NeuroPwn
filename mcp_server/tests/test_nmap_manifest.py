@@ -1,4 +1,3 @@
-"""Contract and policy tests for the shipped run_nmap manifest line."""
 
 from __future__ import annotations
 
@@ -29,7 +28,6 @@ FIXTURES_NMAP = Path(__file__).resolve().parent / "fixtures" / "nmap"
 
 
 class RecordingExecutor:
-    """Fake executor capturing ExecutionJobs and returning valid Nmap XML."""
 
     def __init__(self) -> None:
         self.calls: list[ExecutionJob] = []
@@ -121,7 +119,7 @@ def test_shipped_nmap_manifest_matches_contract() -> None:
 
     assert load_issues == []
     assert val_issues == []
-    assert [t.manifest.name for t in valid] == ["run_nmap", "run_curl"]
+    assert [t.manifest.name for t in valid] == ["run_nmap", "run_curl", "run_dig", "run_whois", "run_subfinder", "run_whatweb", "run_jwt_scan", "run_httpx", "run_ffuf", "run_cors_scan", "run_nuclei", "run_nmap_vuln", "run_nikto", "run_sqlmap", "run_dalfox"]
 
     m = valid[0].manifest
     assert m.image == "neuropwn/nmap:7.95-r1"
@@ -135,7 +133,7 @@ def test_shipped_nmap_manifest_matches_contract() -> None:
 def test_nmap_argv_per_profile_for_hostname_pin_ip_and_ip(tmp_path: Path) -> None:
     svc, rec, store, scope = _build_nmap_service(tmp_path, max_rate_rps=7)
     try:
-        # 1. Hostname with pin_ip on quick profile
+
         r_host = svc.execute("run_nmap", {"target": "juice.lab.test", "profile": "quick"})
         assert r_host.status == Status.SUCCESS
         assert rec.calls[-1].argv == [
@@ -152,7 +150,7 @@ def test_nmap_argv_per_profile_for_hostname_pin_ip_and_ip(tmp_path: Path) -> Non
             "10.10.0.5",
         ]
 
-        # 2. Direct IP on basic with custom unsorted port list -> sorted & normalized
+
         r_basic = svc.execute(
             "run_nmap",
             {"target": "127.0.0.1", "profile": "basic", "ports": "443,80,80"},
@@ -173,7 +171,7 @@ def test_nmap_argv_per_profile_for_hostname_pin_ip_and_ip(tmp_path: Path) -> Non
             "127.0.0.1",
         ]
 
-        # 3. full_tcp requires approval first, then executes once approved
+
         r_full_req = svc.execute("run_nmap", {"target": "juice.lab.test", "profile": "full_tcp"})
         assert r_full_req.status == Status.APPROVAL_REQUIRED
         assert r_full_req.error is not None
@@ -234,13 +232,13 @@ def test_nmap_invalid_inputs_and_target_injections_rejected(
 def test_nmap_allowed_ports_enforcement_and_out_of_scope_refusal(tmp_path: Path) -> None:
     svc, rec, store, _ = _build_nmap_service(tmp_path, allowed_ports=["80", "443"])
     try:
-        # quick does not use a port_list input -> POLICY_DENIED when allowed_ports is restricted
+
         r_quick = svc.execute("run_nmap", {"target": "127.0.0.1", "profile": "quick"})
         assert r_quick.status == Status.DENIED
         assert r_quick.error is not None and r_quick.error.code == ErrorCode.POLICY_DENIED
         assert rec.calls == []
 
-        # basic with allowed ports -> succeeds
+
         r_basic_ok = svc.execute(
             "run_nmap",
             {"target": "127.0.0.1", "profile": "basic", "ports": "80,443"},
@@ -248,7 +246,7 @@ def test_nmap_allowed_ports_enforcement_and_out_of_scope_refusal(tmp_path: Path)
         assert r_basic_ok.status == Status.SUCCESS
         assert len(rec.calls) == 1
 
-        # basic with port outside allowed_ports -> PORT_DENIED
+
         r_basic_bad = svc.execute(
             "run_nmap",
             {"target": "127.0.0.1", "profile": "basic", "ports": "22,80"},
@@ -257,7 +255,7 @@ def test_nmap_allowed_ports_enforcement_and_out_of_scope_refusal(tmp_path: Path)
         assert r_basic_bad.error is not None and r_basic_bad.error.code == ErrorCode.PORT_DENIED
         assert len(rec.calls) == 1
 
-        # Out-of-scope target never reaches executor
+
         r_oos = svc.execute(
             "run_nmap",
             {"target": "8.8.8.8", "profile": "basic", "ports": "80"},

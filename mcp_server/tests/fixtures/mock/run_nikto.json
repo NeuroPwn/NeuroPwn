@@ -1,0 +1,19 @@
+{
+  "data": {
+    "object": {
+      "host": "127.0.0.1",
+      "ip": "127.0.0.1",
+      "port": "3000",
+      "banner": "nginx",
+      "vulnerabilities": [
+        {
+          "id": "999901",
+          "OSVDB": "0",
+          "method": "GET",
+          "url": "/",
+          "msg": "Server banner: nginx"
+        }
+      ]
+    }
+  }
+}
