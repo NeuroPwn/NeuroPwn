@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
@@ -69,7 +70,9 @@ def build_parser() -> argparse.ArgumentParser:
         description="NeuroPwn — local multi-agent VAPT orchestrator")
     parser.add_argument("--target", help="engagement target (default: scope.json 'target')")
     parser.add_argument("--task", default=None, help="kickoff instruction for the operator")
-    parser.add_argument("--scope", type=Path, default=DEFAULT_SCOPE, help="path to scope.json")
+    parser.add_argument("--scope", type=Path, default=None,
+                        help="path to scope.json (default: $NEUROPWN_SCOPE_FILE, "
+                             "else config/scope.json)")
     parser.add_argument("--agents", type=Path, default=DEFAULT_AGENTS, help="agents directory")
     parser.add_argument("--schemas", type=Path, default=DEFAULT_SCHEMAS,
                         help="path to output_schemas.json")
@@ -78,28 +81,61 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mock-llm", action="store_true",
                         help="force deterministic mock LLM (no model server)")
     parser.add_argument("--approve-all", action="store_true",
-                        help="auto-approve LOUD tool delegations (lab automation only)")
+                        help="auto-confirm out-of-band approvals for unattended "
+                             "--mock-llm lab automation only (never a live MCP bypass)")
     parser.add_argument("--max-cycles", type=int, default=12, help="supervisor cycle limit")
     return parser
 
 
 def _approval_callback(approve_all: bool):
     if approve_all:
-        return lambda agent, delegation: True
+        return lambda agent, delegation, approval_id=None: True
     if sys.stdin.isatty():
-        def _ask(agent: str, delegation: Dict[str, Any]) -> bool:
-            prompt = (f"[approval] {agent} requests a LOUD/state-changing action "
-                      f"for task: {str(delegation.get('task'))[:120]!r}. Proceed? [y/N] ")
+        def _ask(agent: str, delegation: Dict[str, Any],
+                 approval_id: Optional[str] = None) -> bool:
+            ref = f" {approval_id}" if approval_id else ""
+            prompt = (
+                f"[approval] {agent} is blocked on a LOUD/state-changing action "
+                f"(approval_id{ref or ' unknown'}) for task: "
+                f"{str(delegation.get('task'))[:120]!r}.\n"
+                f"[approval] Has a human approved it out-of-band via "
+                f"scripts/approve.py{ref}? [y/N] "
+            )
             return input(prompt).strip().lower() in ("y", "yes")
         return _ask
     return None
 
 
+def resolve_scope_path(cli_scope: Optional[Path]) -> Path:
+    """Explicit --scope wins; else $NEUROPWN_SCOPE_FILE (fail closed if set);
+    else the repo-root config/scope.json default."""
+    if cli_scope is not None:
+        return cli_scope
+    env_scope = os.getenv("NEUROPWN_SCOPE_FILE", "").strip()
+    if env_scope:
+        path = Path(env_scope)
+        return path if path.is_absolute() else (PROJECT_ROOT / path)
+    return DEFAULT_SCOPE
+
+
+def _effective_approve_all(approve_all: bool, mock_llm: bool) -> bool:
+    """--approve-all only auto-confirms out-of-band approvals in offline
+    --mock-llm lab runs; it never bypasses live MCP approval (CONTRACTS.md §4)."""
+    if approve_all and not mock_llm:
+        print("[approval] --approve-all is restricted to offline --mock-llm lab "
+              "testing; ignoring it. Live MCP approvals stay human-only and "
+              "out-of-band via scripts/approve.py.", file=sys.stderr)
+        return False
+    return bool(approve_all)
+
+
 def main(argv: Optional[list] = None) -> int:
     args = build_parser().parse_args(argv)
 
+    approve_all = _effective_approve_all(args.approve_all, args.mock_llm)
+
     try:
-        scope = load_scope(args.scope)
+        scope = load_scope(resolve_scope_path(args.scope))
     except ScopeError as exc:
         print(f"[scope] {exc}", file=sys.stderr)
         return 2
@@ -123,7 +159,7 @@ def main(argv: Optional[list] = None) -> int:
         leads = LeadBoardBridge(args.db)
         orchestrator = Orchestrator(
             loader, brain, state, memory=memory, leads=leads,
-            approval_callback=_approval_callback(args.approve_all),
+            approval_callback=_approval_callback(approve_all),
             cve_db_path=args.cve_db, max_cycles=args.max_cycles)
     except (AgentLoadError, LLMError) as exc:
         print(f"[init] {exc}", file=sys.stderr)

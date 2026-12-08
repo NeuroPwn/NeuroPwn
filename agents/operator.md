@@ -42,7 +42,7 @@ Orchestrate engagements in this non-linear, state-driven order:
    - **Mandatory Callback Rule:** If `cve_rag_agent` returns `action_required` (broad search without an exact version), immediately delegate a targeted fingerprinting task back to `recon_agent` to identify the exact version before escalating to active attacks.
 4. **Targeted Scanning & Hunting (`MODERATE` → `LOUD`):** Route prioritized leads from the Lead Board to `vuln_scanner_agent`, `web_pentest_agent`, and `api_security_agent` one lead at a time.
    - Mark each lead `investigating` via `update_lead_status` before delegating, and `killed` or `reported` when resolved.
-   - Flag `requires_approval: true` before delegating any `LOUD` task (`nuclei`, `sqlmap`, `dalfox`, `nikto`, `nmap` NSE vuln scripts).
+   - `LOUD` tasks (`nuclei`, `sqlmap`, `dalfox`, `nikto`, `nmap_vuln`) are delegated like any other task — there is no approval flag to set anywhere on the call (CONTRACTS.md Section 4). Mark `"requires_approval": true` in your own `delegations[]` output entry for them (it is a declarative note per `config/output_schemas.json`), and if the MCP server returns `status: "approval_required"`, the sub-agent comes back `status: "blocked"` with the `approval_id`; wait for a human to approve it out-of-band via `scripts/approve.py`, then re-delegate the same task once.
 5. **Verification Gate (`MODERATE`):** Route every candidate finding to `verifier_agent`. Never pass unverified or `REFUTED` findings to `report_agent`.
 6. **Reporting (`QUIET`):** Once all high-priority leads are resolved, delegate verified, CVE-enriched findings to `report_agent`.
 

@@ -1,6 +1,6 @@
 # Tool Inputs for Agents
 
-This guide documents the exact MCP tool arguments and output shapes for shipped External tools, generated from real `tools/list` output in `--mock` mode (`NEUROPWN_SCOPE_FILE=mcp_server/config/scope.example.json`), plus the planned contract for the remaining External tools.
+This guide documents the exact MCP tool arguments and output shapes for all 15 shipped External tools (`mcp_server/config/tools.jsonl`, V1–V16 — the authoritative source), generated from real `tools/list` output in `--mock` mode (`NEUROPWN_SCOPE_FILE=mcp_server/config/scope.example.json`).
 
 Agents must emit **only** `{"tool": "...", "arguments": {...}}` with:
 - **No** `approve` key (approvals are human-only and out-of-band)
@@ -83,7 +83,7 @@ Takes `{}` (no arguments, `additionalProperties: false`). Returns server version
 
 | Old Raw CLI / Legacy Habit | New MCP Tool Call | Notes |
 | :--- | :--- | :--- |
-| `nmap -sT -sV -sC -p 80,443 10.0.0.5` | `{"tool": "run_nmap", "arguments": {"target": "10.0.0.5", "profile": "basic", "ports": "80,443"}}` | No `-sC` / NSE scripts in `run_nmap`; NSE vulnerability checks belong to planned `run_nmap_vuln`. |
+| `nmap -sT -sV -p 80,443 10.0.0.5` | `{"tool": "run_nmap", "arguments": {"target": "10.0.0.5", "profile": "basic", "ports": "80,443"}}` | No NSE scripting in `run_nmap` (it has no script option at all); NSE vulnerability checks belong to the shipped `run_nmap_vuln`. |
 | `nmap -sT -sV -p- 10.0.0.5` | `{"tool": "run_nmap", "arguments": {"target": "10.0.0.5", "profile": "full_tcp"}}` | `LOUD`; returns `approval_required` until a human approves out-of-band. |
 | `curl -sIL http://target/login` | `{"tool": "run_curl", "arguments": {"url": "http://target/login", "method": "HEAD"}}` | Redirects (`-L`) are never followed automatically; inspect `data.redirect_location` and issue a new scope-checked call if desired. |
 | `curl -sS -X POST -H "Content-Type: application/json" -d '{"a":1}' http://target/api` | `{"tool": "run_curl", "arguments": {"url": "http://target/api", "method": "POST", "headers": {"Content-Type": "application/json"}, "body": "{\"a\":1}"}}` | State-changing `POST` returns `approval_required` first; do not add `"approve": true`. |
@@ -91,21 +91,21 @@ Takes `{}` (no arguments, `additionalProperties: false`). Returns server version
 
 ---
 
-## 3. Planned (from the Contract, Not Implemented Yet)
+## 3. Implemented External Tools (Input Reference)
 
-The remaining 13 External tools below are defined in `mcp_server/schemas/execution_request.json` and are **to be implemented by the tools owner with `docs/adding_new_tool.md`**. Do not call them until they appear in `tools/list`.
+All 15 External tools below are implemented and appear in `tools/list` (`mcp_server/config/tools.jsonl`, V1–V16). Where `mcp_server/schemas/execution_request.json` still shows the original draft shapes, `tools.jsonl` is authoritative. Profiles are selected via `arguments.profile` and default as noted (`run_httpx`: `probe`, `run_whatweb`: `quiet`, `run_ffuf`: `dir_discovery`, `run_cors_scan`: `basic`, `run_sqlmap`: `GET`).
 
 | Tool | Required Inputs | Optional Inputs & Defaults (from `execution_request.json`) | Notes |
 | :--- | :--- | :--- | :--- |
 | `run_dig` | `domain` (`host`) | `record_type`: enum `A\|AAAA\|MX\|NS\|TXT\|SOA\|ALL` (default `"ALL"`), `nameserver` (`host`) | `QUIET` passive DNS lookup |
 | `run_whois` | `domain` (`host`) | *(none)* | `QUIET` passive WHOIS lookup |
 | `run_subfinder` | `domain` (`host`) | *(none)* | `QUIET` passive subdomain discovery |
-| `run_httpx` | `urls` (array of 1..50 unique `url` or `host`) | `profile`: enum `probe\|tech` (default `"probe"`) | See `docs/examples/httpx/` and `docs/contract_issues.md` (`url_list` extension note) |
+| `run_httpx` | `url` (`url`) | `profile`: enum `probe\|tech` (default `"probe"`) | **Single URL — not a `urls` array.** See `docs/examples/httpx/` |
 | `run_whatweb` | `url` (`url`) | `profile`: enum `quiet\|standard` (default `"quiet"`) | Web fingerprinting |
-| `run_nuclei` | `target` (`url` or `host`) | `severity`: array of `info\|low\|medium\|high\|critical` (default `["critical","high"]`), `categories`: array of `cves\|vulnerabilities\|misconfigurations\|exposures\|default-logins\|takeovers` (default first 4), `timeout_s`: int `1..30` (default `10`), `retries`: int `0..2` (default `1`) | Bake templates into Docker image |
+| `run_nuclei` | `target` (full http(s) `url`, not a bare host) | `severity`: array of `info\|low\|medium\|high\|critical` (default `["critical","high"]`), `categories`: array of `cves\|vulnerabilities\|misconfigurations\|exposures\|default-logins\|takeovers` (default first 4), `timeout_s`: int `1..30` (default `10`), `retries`: int `0..2` (default `1`) | Bake templates into Docker image |
 | `run_nmap_vuln` | `target` (`host`) | `ports` (`port_list`), `script_set`: enum `safe_vuln\|http_vuln\|ssl\|smb_vuln` (default `"safe_vuln"`), `host_timeout_s`: int `60..600` (default `300`) | Dedicated NSE vuln-script wrapper |
 | `run_nikto` | `url` (`url`) | `timeout_s`: int `1..30` (default `10`) | Web server scanner |
-| `run_ffuf` | `url` (`string`, must contain `FUZZ` unless `profile == "vhost"`), `profile`: enum `dir_discovery\|param_discovery_get\|vhost` | `wordlist`: enum `common.txt\|directory-list-small.txt\|burp-parameter-names.txt\|subdomains-small.txt` (default `"common.txt"`), `match_codes` (default `[200,301,302,403]`), `filter_codes` (default `[404]`), `filter_size` (int ≥ 0), `filter_words` (int ≥ 0), `auto_calibrate` (bool, default `true`), `extensions` (up to 8 of `.bak\|.old\|.json\|.env\|.txt\|.zip\|.php\|.js`), `vhost_domain` (`host`, required when `profile == "vhost"`) | Bake wordlists into Docker image |
+| `run_ffuf` | `url` (`string`, must contain `FUZZ` unless `profile == "vhost"`) | `profile`: enum `dir_discovery\|param_discovery_get\|vhost` (default `"dir_discovery"`), `wordlist`: enum `common.txt\|directory-list-small.txt\|burp-parameter-names.txt\|subdomains-small.txt` (default `"common.txt"`), `match_codes` (default `[200,301,302,403]`), `filter_codes` (default `[404]`), `filter_size` (int ≥ 0), `filter_words` (int ≥ 0), `auto_calibrate` (bool, default `true`), `extensions` (up to 8 of `.bak\|.old\|.json\|.env\|.txt\|.zip\|.php\|.js`), `vhost_domain` (`host`, required when `profile == "vhost"`) | Bake wordlists into Docker image |
 | `run_sqlmap` | `url` (`url`), `parameter` (`^[A-Za-z0-9_.\[\]-]{1,60}$`) | `method`: enum `GET\|POST` (default `"GET"`), `data` (`string`, max 2000, forbidden when `method == "GET"`), `timeout_s`: int `1..30` (default `10`), `retries`: int `0..2` (default `1`) | `LOUD` + human approval |
 | `run_dalfox` | `url` (`url`) | `timeout_s`: int `1..30` (default `10`), `delay_ms`: int `0..2000` (default `100`) | XSS scanner |
 | `run_cors_scan` | `url` (`url`) | `origin` (`^(null\|https?://...)$`), `profile`: enum `basic\|credentialed` (default `"basic"`) | CORS check |

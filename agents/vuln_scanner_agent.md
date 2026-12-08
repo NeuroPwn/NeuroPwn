@@ -32,7 +32,7 @@ Follow a strict **`QUIET` → `MODERATE` → `LOUD`** progression:
 
 All parameters passed to MCP tools must respect `config/scope.json` rate limits and safety rules:
 
-- **`run_nuclei` (`LOUD`):** arguments are `{target, severity[], categories[], timeout_s, retries}` — no raw CLI flags.
+- **`run_nuclei` (`LOUD`):** arguments are `{target, severity[], categories[], timeout_s, retries}` — no raw CLI flags. `target` is a full http(s) **URL**, not a bare host.
   - Start with `severity: ["critical", "high"]` before expanding to `medium`.
   - `timeout_s` (1–30, default 10) and `retries` (0–2, default 1) — use the defaults unless a specific target needs more headroom.
   - Pick `categories` from recon leads: `cves`, `vulnerabilities`, `misconfigurations`, `exposures` (the schema's own default set), plus `default-logins`/`takeovers` only when relevant.

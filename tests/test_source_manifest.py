@@ -3,9 +3,24 @@
 import builtins
 import hashlib
 import json
+import sys
+import types
 from pathlib import Path
 
 import pytest
+
+if sys.platform != "win32":
+    try:
+        import msvcrt  # noqa: F401
+    except ImportError:
+        # host_bootstrap.py imports Windows-only msvcrt (file locking) at module
+        # level. Shim the two symbols it uses so the source-binding checks run
+        # unchanged on non-Windows CI hosts.
+        _msvcrt_stub = types.ModuleType("msvcrt")
+        _msvcrt_stub.LK_NBLCK = 2
+        _msvcrt_stub.LK_UNLCK = 0
+        _msvcrt_stub.locking = lambda *args, **kwargs: None
+        sys.modules["msvcrt"] = _msvcrt_stub
 
 import host_bootstrap as host
 

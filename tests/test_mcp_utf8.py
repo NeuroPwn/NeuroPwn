@@ -1,6 +1,7 @@
 """Subprocess regressions with a controlled backend, never a live model/API."""
 
 import json
+import locale
 import os
 import subprocess
 import sys
@@ -73,9 +74,14 @@ def child(entry, mode, arguments, wire=b""):
     )
     assert result.returncode == 0, result.stderr.decode("utf-8", errors="replace")
     initial = json.loads(result.stderr.splitlines()[0])
-    assert initial["initial_stdout"].lower().replace("-", "") == (
-        "cp1252" if mode == "utf8=0" else "utf8"
-    )
+    observed = initial["initial_stdout"].lower().replace("-", "")
+    if mode == "utf8=0":
+        # With UTF-8 mode off, streams follow the platform locale codec
+        # (cp1252 on the Windows dev hosts, UTF-8 on C.UTF-8 Linux hosts).
+        expected = locale.getencoding().lower().replace("-", "").replace(":", "")
+    else:
+        expected = "utf8"
+    assert observed == expected
     return result.stdout.decode("utf-8")
 
 
