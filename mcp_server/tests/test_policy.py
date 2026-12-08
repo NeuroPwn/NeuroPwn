@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from mcp_server.core.policy_manager import PolicyManager
 from mcp_server.core.state_store import StateStore
 
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
+_FIXED_POLICY_NOW = datetime(2026, 12, 8, tzinfo=UTC)
 
 
 def _policies(**overrides: object) -> Policies:
@@ -249,3 +251,36 @@ def test_policy_approval_requirement_sources(tmp_path: Path) -> None:
         )
     finally:
         store.close()
+
+
+def test_no_dos_rate_bounds_and_blocks(tmp_path: Path) -> None:
+    """no_dos is enforced: bounded rates, active limiter input, out-of-bounds blocked."""
+    from mcp_server.core.rate_limiter import NO_DOS_MAX_RATE_RPS, effective_rate
+
+    # Under no_dos (safe default True) the effective rate is bounded.
+    bounded = _scope(max_rate_rps=10_000)
+    assert bounded.no_dos is True
+    assert effective_rate(bounded) == NO_DOS_MAX_RATE_RPS
+    assert effective_rate(_scope(max_rate_rps=5)) == 5
+
+    # A tool limit can only lower the rate further (limiter stays active, >= 1).
+    assert effective_rate(_scope(max_rate_rps=10_000), limit=3) == 3
+    assert effective_rate(_scope(max_rate_rps=10_000), limit=0) == 1
+
+    # With no_dos explicitly disabled the raw rate is used.
+    unbounded = _scope(max_rate_rps=10_000, no_dos=False)
+    assert effective_rate(unbounded) == 10_000
+
+    store = StateStore(tmp_path / "state.db", clock=lambda: _FIXED_POLICY_NOW)
+    pm_on = PolicyManager(bounded, _policies(), store)
+    # Safe bounds are allowed; disabling or exceeding them is blocked.
+    pm_on.check_no_dos_rate(1)
+    pm_on.check_no_dos_rate(NO_DOS_MAX_RATE_RPS)
+    for bad_rate in (0, -1, NO_DOS_MAX_RATE_RPS + 1, 10_000):
+        with pytest.raises(PolicyDenied) as exc_info:
+            pm_on.check_no_dos_rate(bad_rate)
+        assert exc_info.value.code == ErrorCode.POLICY_DENIED
+
+    # With no_dos disabled the guard does not apply.
+    pm_off = PolicyManager(unbounded, _policies(), store)
+    pm_off.check_no_dos_rate(10_000)

@@ -65,6 +65,12 @@ def _unmap_ip(ip: IPAddr) -> IPAddr:
     return ip
 
 
+def _canonical_ip_str(ip_obj: IPAddr) -> str:
+    if isinstance(ip_obj, IPv6Address) and ip_obj.ipv4_mapped is not None:
+        return f"::ffff:{ip_obj.ipv4_mapped}"
+    return str(ip_obj)
+
+
 def _is_canonical_ipv4(value: str) -> bool:
     parts = value.split(".")
     if len(parts) != 4:
@@ -100,12 +106,12 @@ def _parse_host_or_ip(raw_host: str) -> tuple[Literal["ip", "hostname"], str]:
     if ":" in raw_host:
         try:
             ip_obj = ipaddress.ip_address(raw_host)
-            return "ip", str(ip_obj)
+            return "ip", _canonical_ip_str(ip_obj)
         except ValueError as exc:
             raise InvalidTarget(f"Invalid IPv6 address or unexpected port: {raw_host!r}") from exc
 
     if _is_canonical_ipv4(raw_host):
-        return "ip", str(IPv4Address(raw_host))
+        return "ip", _canonical_ip_str(IPv4Address(raw_host))
 
     lowered = raw_host.rstrip(".").lower()
     if not lowered or len(lowered) > MAX_HOSTNAME_LENGTH:

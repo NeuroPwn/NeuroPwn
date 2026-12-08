@@ -74,6 +74,7 @@ logger = logging.getLogger(__name__)
 
 FALLBACK_ENGAGEMENT_ID = "unconfigured"
 FALLBACK_FINGERPRINT = "0" * 64
+_PIN_EXEMPT_HOSTS = frozenset({"localhost", "host.docker.internal"})
 _HOST_PATH_RE = re.compile(r"(?:[A-Za-z]:\\[^\s'\"]+|/[^\s'\"]+/[^\s'\"]+)")
 CURL_EXIT_HINTS: dict[int, str] = {
     6: "could not resolve target host",
@@ -321,6 +322,7 @@ class ExecutionService:
             # Step 4: Scope check (skipped for offline Docker tools with network='none')
             is_offline = manifest.kind == ToolKind.DOCKER and manifest.network == "none"
             decisions: dict[str, ScopeDecision] = {}
+            dns_pins: dict[str, str] = {}
             if not is_offline:
                 scope_checker = ScopeChecker(scope_cfg, resolver=self._resolver)
                 for inp in manifest.inputs:
@@ -348,6 +350,10 @@ class ExecutionService:
                             ip_str = str(ip_addr)
                             if ip_str not in resolved_ips:
                                 resolved_ips.append(ip_str)
+                        if not dec.is_ip and dec.ips:
+                            host_key = dec.host.lower().rstrip(".")
+                            if host_key not in _PIN_EXEMPT_HOSTS:
+                                dns_pins[host_key] = str(dec.ips[0])
                     elif inp.type == InputType.PORT_LIST:
                         try:
                             checked_ports = scope_checker.check_ports(str(norm_inputs[inp.name]))
@@ -473,6 +479,10 @@ class ExecutionService:
 
             # Step 8 & 9: ConcurrencyGate + TokenBucket + Execute
             rate = effective_rate(scope_cfg)
+            try:
+                policy_mgr.check_no_dos_rate(rate)
+            except PolicyDenied as exc:
+                raise PipelineStop(Status.DENIED, exc.code, exc.message) from exc
             gate, bucket = self._get_limiters(policies, rate)
             out_dir: Path | None = None
             argv: list[str] = []
@@ -544,6 +554,7 @@ class ExecutionService:
                         limits=limits,
                         out_dir=out_dir,
                         rate=rate,
+                        dns_pins=dns_pins,
                     )
                     exec_output = executor.run(job)
             except Busy as exc:

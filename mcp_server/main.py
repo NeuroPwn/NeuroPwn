@@ -66,12 +66,26 @@ def load_policies(config_dir: Path) -> Policies:
 
 
 def resolve_scope_path(config_dir: Path) -> Path:
-    """Resolve active scope file from NEUROPWN_SCOPE_FILE or <config_dir>/scope.json."""
+    """Resolve active scope file with strict priority (fail closed if none exist).
+
+    1. ``NEUROPWN_SCOPE_FILE`` override (fail closed if set but missing/invalid:
+       the override never falls through to another candidate).
+    2. ``<config_dir>/scope.json`` (e.g. ``mcp_server/config/scope.json``).
+    3. Repo-root ``config/scope.json`` fallback (legacy top-level config layout).
+    4. Fail closed if none exist (the missing default path is returned so the
+       caller's loader raises a scope config error).
+    """
     override = os.getenv("NEUROPWN_SCOPE_FILE", "").strip()
     if override:
         path = Path(override)
         return path if path.is_absolute() else (REPO_ROOT / path)
-    return config_dir / "scope.json"
+    local = config_dir / "scope.json"
+    if local.is_file():
+        return local
+    repo_default = REPO_ROOT / "config" / "scope.json"
+    if repo_default.is_file():
+        return repo_default
+    return local
 
 
 def load_scope(config_dir: Path) -> ScopeConfig:

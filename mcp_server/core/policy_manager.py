@@ -19,6 +19,7 @@ from mcp_server.core.models import (
     ToolManifest,
     WhenToken,
 )
+from mcp_server.core.rate_limiter import NO_DOS_MAX_RATE_RPS
 from mcp_server.core.state_store import StateStore
 
 
@@ -80,6 +81,19 @@ class PolicyManager:
             raise PolicyDenied(
                 ErrorCode.TOOL_NOT_ALLOWED,
                 f"Tool {name!r} is not in scope.allowed_tools (allowed: {allowed_str}).",
+            )
+
+    def check_no_dos_rate(self, rate: int) -> None:
+        """Raise PolicyDenied when no_dos is active and the rate is disabled or unsafe.
+
+        Blocks any request/profile attempt to disable rate limiting (rate < 1)
+        or exceed the safe no_dos policy ceiling (rate > NO_DOS_MAX_RATE_RPS).
+        """
+        if self.scope_cfg.no_dos and not (1 <= rate <= NO_DOS_MAX_RATE_RPS):
+            raise PolicyDenied(
+                ErrorCode.POLICY_DENIED,
+                f"no_dos policy blocks rate {rate} rps; the active rate limiter must stay "
+                f"within 1..{NO_DOS_MAX_RATE_RPS} rps (safe MVP bounds).",
             )
 
     def effective(self, manifest: ToolManifest, profile: str | None = None) -> Effective:

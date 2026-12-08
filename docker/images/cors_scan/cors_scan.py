@@ -12,34 +12,47 @@ TIMEOUT_S = 10
 MAX_BODY = 0
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Never follow redirects; the 3xx response is surfaced to the caller."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _lower_hdrs(raw) -> dict[str, str]:
+    return {k.lower(): v for k, v in raw.items()} if raw else {}
+
+
+def _result(method: str, origin: str, status: int, hdrs: dict[str, str]) -> dict:
+    out: dict = {
+        "method": method,
+        "origin": origin,
+        "status": status,
+        "acao": hdrs.get("access-control-allow-origin"),
+        "acac": hdrs.get("access-control-allow-credentials"),
+        "acah": hdrs.get("access-control-allow-headers"),
+        "acam": hdrs.get("access-control-allow-methods"),
+    }
+    if 300 <= status < 400:
+        out["redirect_location"] = hdrs.get("location")
+        out["redirect_blocked"] = True
+    return out
+
+
 def _probe(url: str, method: str, origin: str, extra_headers: dict[str, str]) -> dict:
     headers = {"User-Agent": "neuropwn-cors-scan/1.0.0", "Origin": origin}
     headers.update(extra_headers)
     req = urllib.request.Request(url, headers=headers, method=method)
     ctx = ssl.create_default_context()
+    opener = urllib.request.build_opener(
+        _NoRedirectHandler(),
+        urllib.request.HTTPSHandler(context=ctx),
+    )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S, context=ctx) as resp:
-            hdrs = {k.lower(): v for k, v in resp.headers.items()}
-            return {
-                "method": method,
-                "origin": origin,
-                "status": resp.status,
-                "acao": hdrs.get("access-control-allow-origin"),
-                "acac": hdrs.get("access-control-allow-credentials"),
-                "acah": hdrs.get("access-control-allow-headers"),
-                "acam": hdrs.get("access-control-allow-methods"),
-            }
+        with opener.open(req, timeout=TIMEOUT_S) as resp:
+            return _result(method, origin, resp.status, _lower_hdrs(resp.headers))
     except urllib.error.HTTPError as exc:
-        hdrs = {k.lower(): v for k, v in exc.headers.items()}
-        return {
-            "method": method,
-            "origin": origin,
-            "status": exc.code,
-            "acao": hdrs.get("access-control-allow-origin"),
-            "acac": hdrs.get("access-control-allow-credentials"),
-            "acah": hdrs.get("access-control-allow-headers"),
-            "acam": hdrs.get("access-control-allow-methods"),
-        }
+        return _result(method, origin, exc.code, _lower_hdrs(exc.headers))
     except (urllib.error.URLError, TimeoutError, ssl.SSLError, ValueError) as exc:
         return {"method": method, "origin": origin, "error": str(exc)[:200]}
 

@@ -70,6 +70,7 @@ def test_real_team_sample_loads_and_maps_all_fields() -> None:
     assert scope.excluded_targets == ["169.254.169.254", "*.gov", "*.mil"]
     assert scope.max_rate_rps == 10
     assert scope.no_destructive_actions is True
+    assert scope.no_dos is True
     assert scope.passive_first is True
     assert scope.approval.required_for_opsec == [OpsecLevel.LOUD]
     assert scope.approval.ttl_seconds == 900
@@ -79,7 +80,6 @@ def test_real_team_sample_loads_and_maps_all_fields() -> None:
     assert scope.allow_private_ips is False
     assert set(loaded.ignored_keys) == {
         "target",
-        "rules.no_dos",
         "rules.require_scope_check",
         "rules.require_user_approval",
     }
@@ -189,6 +189,8 @@ def test_ignored_keys_log_exactly_once_and_do_not_weaken_enforcement(
 
     ignored_logs = [rec for rec in caplog.records if "ignored team keys" in rec.message.lower()]
     assert len(ignored_logs) == 1
+    # rules.no_dos is parsed into the model now (not silently ignored).
+    assert loaded.scope.no_dos is False
 
 
     checker = ScopeChecker(loaded.scope, resolver=_offline_resolver)
@@ -445,3 +447,22 @@ async def test_mcp_stdio_with_team_sample_and_demo_scope_via_env_var(tmp_path: P
             oos_obj = json.loads(oos_res.content[0].text)
             assert oos_obj["status"] == "denied"
             assert oos_obj["error"]["code"] == "SCOPE_DENIED"
+
+
+def test_team_rules_no_dos_parsed_with_strict_bool() -> None:
+    """rules.no_dos is a parsed policy field (not ignored), with a safe True default."""
+    off = _team_dict()
+    off["rules"] = {**off["rules"], "no_dos": False}
+    assert parse_scope_dict(off).scope.no_dos is False
+
+    on = _team_dict()
+    on["rules"] = {**on["rules"], "no_dos": True}
+    assert parse_scope_dict(on).scope.no_dos is True
+
+    assert parse_scope_dict(_team_dict()).scope.no_dos is True
+
+    for bad in ("true", "false", 1, 0, None, "no"):
+        broken = _team_dict()
+        broken["rules"] = {**broken["rules"], "no_dos": bad}
+        with pytest.raises(ScopeConfigError):
+            parse_scope_dict(broken)
