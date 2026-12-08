@@ -13,25 +13,40 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from mcp_server.core.approval_manager import ApprovalError, ApprovalManager  # noqa: E402
-from mcp_server.core.models import ApprovalPolicy, ScopeConfig, load_scope  # noqa: E402
+from mcp_server.core.models import (  # noqa: E402
+    ApprovalPolicy,
+    ScopeConfig,
+    ScopeConfigError,
+    load_scope,
+)
 from mcp_server.core.state_store import StateStore  # noqa: E402
 
 
 def _resolve_dir(env_name: str, default_rel: str) -> Path:
+    """Mirror mcp_server/main.py::_resolve_dir (NEUROPWN_STORAGE_DIR default: mcp_server/storage)."""
     raw = os.getenv(env_name, default_rel)
     path = Path(raw)
     return path if path.is_absolute() else (REPO_ROOT / path)
 
 
 def _load_scope_for_cli(config_dir: Path) -> ScopeConfig:
+    """Resolve scope with the same priority as mcp_server/main.py:
+    1. NEUROPWN_SCOPE_FILE (fail closed if set but missing/invalid),
+    2. <config_dir>/scope.json (mcp_server/config/scope.json),
+    3. repo-root config/scope.json,
+    4. config_dir/scope.example.json, else a deny-all scope (fail closed)."""
     env_scope = os.getenv("NEUROPWN_SCOPE_FILE", "").strip()
-    candidates: list[Path] = []
     if env_scope:
         p = Path(env_scope)
-        candidates.append(p if p.is_absolute() else (REPO_ROOT / p))
-    candidates.extend([config_dir / "scope.json", config_dir / "scope.example.json"])
+        path = p if p.is_absolute() else (REPO_ROOT / p)
+        return load_scope(path)
+    candidates = [
+        config_dir / "scope.json",
+        REPO_ROOT / "config" / "scope.json",
+        config_dir / "scope.example.json",
+    ]
     for candidate in candidates:
-        if candidate.exists():
+        if candidate.is_file():
             return load_scope(candidate)
     return ScopeConfig(
         schema_version=1,
@@ -82,7 +97,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     decided_by = getattr(args, "sub_decided_by", None) or args.decided_by
 
-    manager, store = build_manager()
+    try:
+        manager, store = build_manager()
+    except (ScopeConfigError, OSError) as exc:
+        print(f"Error: scope configuration unavailable (fail closed): {exc}")
+        return 2
     try:
         if args.command == "list":
             rows = manager.list(include_all=args.all)

@@ -31,9 +31,25 @@ and evidence-backed verification happening outside the model, not inside it.
 ## Current status
 
 This project is under active development across four tracks (agents, core,
-memory/RAG, and the MCP tool server). Not everything is wired end-to-end
-yet — check `docs/PROGRESS.md` and `docs/ORCHESTRATOR_TEAM_INTEGRATION_STEPS.md`
-for the current integration status before assuming a given path works.
+memory/RAG, and the MCP tool server) — check `docs/PROGRESS.md` and
+`docs/ORCHESTRATOR_TEAM_INTEGRATION_STEPS.md` for the current integration
+status before assuming a given path works. Concrete facts as of now:
+
+- **MCP tools:** all **15 External tools** are implemented
+  (`mcp_server/config/tools.jsonl`, V1–V16); exact input shapes live in
+  `docs/tool_inputs_for_agents.md`.
+- **Scope resolution is unified** across `core/cli.py` and `scripts/approve.py`:
+  explicit `--scope` > `$NEUROPWN_SCOPE_FILE` (fail closed if set but missing)
+  > `mcp_server/config/scope.json` > repo-root `config/scope.json` >
+  `config/scope.example.json`.
+- **Approvals are human-only and out-of-band** (CONTRACTS.md §4): no agent or
+  caller ever passes an approve key; the MCP server returns
+  `approval_required` with an `approval_id`, and a human confirms or rejects
+  via `scripts/approve.py`. `core/cli.py --approve-all` auto-confirms only in
+  offline `--mock-llm` lab runs.
+- **Tests are tiered:** `pytest tests/` and `pytest mcp_server/tests` minus
+  `test_docker_live.py` are the Unit/Mock tier and run without Docker; the
+  Live Docker tier is `pytest -m docker` and needs a running Docker daemon.
 
 ## Requirements
 

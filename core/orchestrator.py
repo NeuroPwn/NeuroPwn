@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import inspect
 import json
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -248,7 +250,6 @@ class LeadBoardBridge:
 @dataclass
 class ToolContext:
     agent_name: str
-    approved: bool = False
     state_checked: bool = False
     allowed_tools: Sequence[str] = ()
     depth: int = 0
@@ -256,8 +257,10 @@ class ToolContext:
 
 class ToolGateway:
     """Routes one {"tool", "arguments"} call: internal tools to memory/core, external
-    run_* tools to the MCP server handler. Enforces callable_by, the state-check rule,
-    and LOUD/HTTP-method approval (CONTRACTS.md section 4)."""
+    run_* tools to the MCP server handler. Enforces per-agent allowed_tools,
+    callable_by, and the state-check rule. Approval is human-only and out-of-band
+    (MCP server + scripts/approve.py per CONTRACTS.md section 4) — no agent-side
+    approve flag exists or is honored."""
 
     def __init__(self, memory: MemoryBridge, leads: LeadBoardBridge,
                  orchestrator: "Orchestrator",
@@ -284,6 +287,9 @@ class ToolGateway:
     def execute(self, tool: str, args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
         if tool not in EXTERNAL_TOOLS and tool not in INTERNAL_TOOLS:
             return self._error(f"unknown tool: {tool}")
+        if ctx.allowed_tools and tool not in ctx.allowed_tools:
+            return self._error(
+                f"tool '{tool}' is not in allowed_tools for agent '{ctx.agent_name}'")
         allowed = CALLABLE_BY.get(tool)
         if allowed is not None and ctx.agent_name not in allowed:
             return self._error(f"tool '{tool}' is not callable by '{ctx.agent_name}'")
@@ -291,23 +297,14 @@ class ToolGateway:
             if "query_findings_db" in ctx.allowed_tools and not ctx.state_checked:
                 return self._error(
                     "state check required: call query_findings_db before active tools")
-        if self._needs_approval(tool, args) and not ctx.approved:
+        if isinstance(args, dict) and "approve" in args:
             return self._error(
-                f"approval required for {TOOL_NOISE.get(tool, 'LOUD')} tool '{tool}' — "
-                "do not call it; return your final answer with status 'blocked' and "
-                "name this tool in 'errors'")
+                "approval is human-only and out-of-band (scripts/approve.py); "
+                "remove the 'approve' key — agents can never approve anything")
         try:
             return self._dispatch(tool, args, ctx)
         except Exception as exc:
             return self._error(f"tool '{tool}' failed: {exc}")
-
-    def _needs_approval(self, tool: str, args: Dict[str, Any]) -> bool:
-        if tool in EXTERNAL_TOOLS and TOOL_NOISE.get(tool) == "LOUD":
-            return True
-        if tool == "run_curl":
-            method = str(args.get("method") or args.get("http_method") or "GET").upper()
-            return method in BLOCKED_HTTP_METHODS
-        return False
 
     def _dispatch(self, tool: str, args: Dict[str, Any], ctx: ToolContext) -> Dict[str, Any]:
         if tool == "delegate_to_agent":
@@ -370,15 +367,27 @@ class ToolGateway:
             return self._error(
                 f"external MCP server not wired for '{tool}' "
                 "(start mcp_server.server or pass an external_handler)")
-        
+
         result = self.external_handler(tool, dict(args))
-        
+
         import asyncio
         if asyncio.iscoroutine(result):
             result = asyncio.run(result)
-            
-        return result if isinstance(result, dict) else self._error(
-            f"external handler returned unexpected shape for '{tool}'")
+
+        if not isinstance(result, dict):
+            return self._error(
+                f"external handler returned unexpected shape for '{tool}'")
+        # Preserve the MCP response verbatim (CONTRACTS.md section 4) and surface
+        # the approval_id clearly on approval_required so the agent can stop and
+        # return status 'blocked' with the approval_id in errors.
+        if result.get("status") == "approval_required":
+            surfaced = dict(result)
+            approval = surfaced.get("approval") or {}
+            approval_id = approval.get("approval_id")
+            if approval_id and not surfaced.get("approval_id"):
+                surfaced["approval_id"] = approval_id
+            return surfaced
+        return result
 
     @staticmethod
     def _error(message: str) -> Dict[str, Any]:
@@ -422,13 +431,13 @@ class Orchestrator:
                   context: Optional[Dict[str, Any]] = None,
                   allow_feedback: bool = True) -> Dict[str, Any]:
         context = dict(context or {})
+        context.pop("approve", None)  # approval is human-only and out-of-band
         payload = {
             "task": task,
             "target": self.state.target,
             "scope": self.state.scope,
             "state_summary": self.state.summary(),
             "lead_ids": context.get("lead_ids", []),
-            "approve": bool(context.get("approve", False)),
         }
         for key in ("followup_result", "followup_from", "previous_result"):
             if context.get(key) is not None:
@@ -436,10 +445,12 @@ class Orchestrator:
         system_prompt = self.loader.build_system_prompt(spec)
         messages: List[Dict[str, str]] = [
             {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}]
-        ctx = ToolContext(agent_name=spec.name, approved=bool(context.get("approve")),
+        ctx = ToolContext(agent_name=spec.name,
                           state_checked=False, allowed_tools=tuple(spec.allowed_tools),
                           depth=int(context.get("depth", 0)))
         envelope: Optional[Dict[str, Any]] = None
+        pending_approvals: Dict[Tuple[str, str], str] = {}
+        last_approval_id: Optional[str] = None
 
         for turn in range(max(1, spec.max_iterations)):
             try:
@@ -455,7 +466,26 @@ class Orchestrator:
             if kind == "final_answer":
                 envelope = obj
                 break
-            result = self.gateway.execute(obj["tool"], obj["arguments"], ctx)
+            call_sig = (obj["tool"],
+                        json.dumps(obj.get("arguments") or {}, sort_keys=True, default=str))
+            if call_sig in pending_approvals:
+                # CONTRACTS.md section 4: the same call must never be retried while
+                # its out-of-band approval is still pending.
+                result = {
+                    "status": "approval_required",
+                    "approval_id": pending_approvals[call_sig],
+                    "errors": [
+                        "approval for this exact call is pending out-of-band "
+                        f"({pending_approvals[call_sig]}); do not retry — return your "
+                        "final answer with status 'blocked' and the approval_id in errors",
+                    ],
+                }
+            else:
+                result = self.gateway.execute(obj["tool"], obj["arguments"], ctx)
+                if isinstance(result, dict) and result.get("status") == "approval_required":
+                    pending_approvals[call_sig] = str(result.get("approval_id") or "")
+                    if result.get("approval_id"):
+                        last_approval_id = str(result["approval_id"])
             if obj["tool"] in STATE_CHECK_TOOLS:
                 ctx.state_checked = True
             self.memory.record_execution(self.state.target, obj["tool"],
@@ -474,6 +504,10 @@ class Orchestrator:
                     self._blocked(spec, "agent emitted a tool call on its forced final turn")
             except (LLMOutputError, LLMConnectionError, LLMError) as exc:
                 envelope = self._blocked(spec, f"forced final turn failed: {exc}")
+
+        if (isinstance(envelope, dict) and envelope.get("status") == "blocked"
+                and last_approval_id and not envelope.get("approval_id")):
+            envelope = {**envelope, "approval_id": last_approval_id}
 
         self.state.ingest(spec.name, envelope)
         self._ingest_leads(spec.name, envelope)
@@ -531,6 +565,7 @@ class Orchestrator:
             return {"status": "error", "errors": [f"unknown agent '{name}'"]}
         task = str(args.get("task") or "")
         dctx = dict(args.get("context") or {})
+        dctx.pop("approve", None)  # never forward approval flags into agents
         dctx.setdefault("lead_ids", [])
         dctx["depth"] = ctx.depth + 1
         envelope = self.run_agent(self.loader.load(name), task, dctx)
@@ -581,12 +616,14 @@ class Orchestrator:
                    "recommended_next_agent": None, "errors": [f"unknown agent '{name}'"]}
             return env
         spec = self.loader.load(name)
-        ctx = {"lead_ids": delegation.get("lead_ids") or [], "approve": False,
-               "depth": 1}
+        ctx = {"lead_ids": delegation.get("lead_ids") or [], "depth": 1}
         envelope = self.run_agent(spec, str(delegation.get("task") or ""), ctx)
         if envelope.get("status") == "blocked" and self._wants_approval(envelope):
-            if self._request_approval(name, delegation):
-                ctx["approve"] = True
+            approval_id = self._extract_approval_id(envelope)
+            if self._request_approval(name, delegation, approval_id):
+                # A human approved the pending approval_id out-of-band (e.g. via
+                # scripts/approve.py). Re-run the exact same delegation once —
+                # without passing any approve flag anywhere (CONTRACTS.md section 4).
                 envelope = self.run_agent(spec, str(delegation.get("task") or ""), ctx)
         return envelope
 
@@ -594,10 +631,33 @@ class Orchestrator:
     def _wants_approval(envelope: Dict[str, Any]) -> bool:
         return any("approv" in str(e).lower() for e in envelope.get("errors") or [])
 
-    def _request_approval(self, agent_name: str, delegation: Dict[str, Any]) -> bool:
+    @staticmethod
+    def _extract_approval_id(envelope: Dict[str, Any]) -> Optional[str]:
+        value = envelope.get("approval_id")
+        if isinstance(value, str) and value:
+            return value
+        for err in envelope.get("errors") or []:
+            match = re.search(r"(appr-[A-Za-z0-9_-]{4,})", str(err))
+            if match:
+                return match.group(1)
+        return None
+
+    def _request_approval(self, agent_name: str, delegation: Dict[str, Any],
+                          approval_id: Optional[str] = None) -> bool:
+        """Ask the out-of-band hook whether a human approved `approval_id`."""
         if self.approval_callback is None:
             return False
         try:
+            try:
+                params = inspect.signature(self.approval_callback).parameters
+                positional = [p for p in params.values()
+                              if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)]
+                wants_id = len(positional) >= 3 or any(
+                    p.kind == p.VAR_POSITIONAL for p in params.values())
+            except (TypeError, ValueError):
+                wants_id = False
+            if wants_id:
+                return bool(self.approval_callback(agent_name, delegation, approval_id))
             return bool(self.approval_callback(agent_name, delegation))
         except Exception:
             return False
