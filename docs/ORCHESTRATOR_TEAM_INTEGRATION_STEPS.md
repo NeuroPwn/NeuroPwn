@@ -1,5 +1,11 @@
 # Orchestrator & MCP Integration Steps (Non-Invasive Bridge + Full P0 Roadmap)
 
+> **Integration Status (Current):** All P0 integration steps below are now **implemented and active** in `core/orchestrator.py`, `core/cli.py`, `core/brain.py`, `config/scope.json`, `verification/poc_bundler.py`, `verification/verifier.py`, and `mcp_server/`:
+> - All **15 external MCP tools** (`tools.jsonl`), `ffuf_parser.py`, and `nuclei_parser.py` are shipped and enabled in `config/scope.json`.
+> - `verification/` natively parses MCP `run_curl` `response_headers`/`body_excerpt` and top-level `approval` with `data: null`.
+> - `ToolGateway._cve_rag_search` routes `RAG_MODE=remote` over Tailscale HTTPS (`memory/rag/remote_client.py`) and falls back cleanly to local SQLite (`RAG_MODE=sqlite`).
+> - `core/brain.py` supports both local LLMs (`local`/`ollama`/`lmstudio`/`vllm`) and cloud API providers (`api`/`openai`/`gemini`/`openrouter`/`groq`/`deepseek`/`anthropic`).
+
 This document explains:
 1. How to connect `core/orchestrator.py` to the NeuroPwn STDIO MCP server **today with zero changes to teammate files** using `mcp_server/server.py`.
 2. How the original `mcp_server/` placeholder files map to the implemented architecture.

@@ -49,11 +49,11 @@ import hashlib
 import json
 import re
 import sys
-import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Protocol
+from typing import Any, Dict, List, Optional, Protocol, Tuple
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 BASE_DIR = Path(__file__).resolve().parent          # NeuroPwn/verification
 PROJECT_ROOT = BASE_DIR.parent                       # NeuroPwn/
@@ -62,6 +62,14 @@ EVIDENCE_ROOT = PROJECT_ROOT / "data" / "evidence"
 # Statuses that mean "run_curl actually produced a usable response" --
 # everything else is a non-capture outcome this tool must propagate, not hide.
 _SUCCESS_LIKE = {"success", "deduplicated"}
+_FINDING_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
+_FORBIDDEN_CURL_HEADERS = frozenset({
+    "host", "content-length", "transfer-encoding", "connection",
+    "upgrade", "expect", "proxy-authorization",
+})
+
+# In-memory replay argument cache so on-disk meta.json never stores raw secrets.
+_LIVE_REPLAY_CACHE: Dict[str, Dict[str, Any]] = {}
 
 # Header names (case-insensitive) whose VALUES get replaced wholesale.
 _REDACT_HEADER_NAMES = {
@@ -83,11 +91,30 @@ _REDACT_HEADER_NAMES = {
 _SENSITIVE_FIELD_SUBSTRINGS = (
     "password", "passwd", "pwd", "token", "secret", "apikey", "api_key",
     "api-key", "session", "auth", "credential", "otp", "private_key",
-    "privatekey",
+    "privatekey", "pin", "client_secret", "access_key",
 )
-_REDACT_BODY_FIELD_PATTERN = re.compile(
-    r'("[A-Za-z0-9_-]*(?:' + "|".join(_SENSITIVE_FIELD_SUBSTRINGS) + r')[A-Za-z0-9_-]*"\s*:\s*)"([^"]*)"',
+_SENSITIVE_NAME_GROUP = (
+    r"[A-Za-z0-9_.-]*(?:" + "|".join(_SENSITIVE_FIELD_SUBSTRINGS) + r")[A-Za-z0-9_.-]*"
+)
+_REDACT_JSON_STR_PATTERN = re.compile(
+    r'("(' + _SENSITIVE_NAME_GROUP + r')"\s*:\s*)"((?:\\.|[^"\\])*)"',
     re.IGNORECASE,
+)
+_REDACT_JSON_SCALAR_PATTERN = re.compile(
+    r'("(' + _SENSITIVE_NAME_GROUP + r')"\s*:\s*)(-?\d+(?:\.\d+)?|true|false)\b',
+    re.IGNORECASE,
+)
+_REDACT_KV_PATTERN = re.compile(
+    r"\b(" + _SENSITIVE_NAME_GROUP + r")(\s*[=:]\s*)(?!\[REDACTED\])"
+    r"(\"[^\"]*\"|'[^']*'|[^\s&;,\"'<>]+)",
+    re.IGNORECASE,
+)
+_REDACT_BEARER_PATTERN = re.compile(
+    r"\b(Bearer\s+)(?!\[REDACTED\])([A-Za-z0-9._~+/=-]+)",
+    re.IGNORECASE,
+)
+_REDACT_JWT_PATTERN = re.compile(
+    r"\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.(?:[A-Za-z0-9_-]{4,}\b|(?=$|[^A-Za-z0-9_-]))"
 )
 
 REDACTED_PLACEHOLDER = "[REDACTED]"
@@ -149,9 +176,12 @@ class MockToolCaller:
             "success": True,
             "data": {
                 "status_code": self.canned_status_code,
-                "headers": {"Content-Type": "application/json", "Set-Cookie": "session=abc123; HttpOnly"},
-                "body": self.canned_body,
-                "truncated": False,
+                "response_headers": {
+                    "Content-Type": "application/json",
+                    "Set-Cookie": "session=abc123; HttpOnly",
+                },
+                "body_excerpt": self.canned_body,
+                "body_truncated": False,
             },
             "error": None,
             "artifacts": [],
@@ -164,54 +194,112 @@ class MockToolCaller:
 # Redaction + HTTP reconstruction helpers (shared with verifier.py)
 # ---------------------------------------------------------------------------
 
-def redact_headers(headers: Optional[Dict[str, str]]) -> (Dict[str, str], List[str]):
+def _is_sensitive_header(name: str) -> bool:
+    low = name.strip().lower()
+    if low in _REDACT_HEADER_NAMES:
+        return True
+    return any(sub in low for sub in ("token", "secret", "pass", "apikey", "api-key", "api_key", "cookie", "auth"))
+
+
+def redact_headers(headers: Optional[Dict[str, str]]) -> Tuple[Dict[str, str], List[str]]:
     """Returns (redacted_headers, names_that_were_redacted)."""
-    if not headers:
+    if not headers or not isinstance(headers, dict):
         return {}, []
     out: Dict[str, str] = {}
     redacted: List[str] = []
     for k, v in headers.items():
-        if k.lower() in _REDACT_HEADER_NAMES:
-            out[k] = REDACTED_PLACEHOLDER
-            redacted.append(k)
+        key_str = str(k)
+        val_str = str(v) if v is not None else ""
+        if _is_sensitive_header(key_str):
+            out[key_str] = REDACTED_PLACEHOLDER
+            redacted.append(key_str)
         else:
-            out[k] = v
+            cleaned, sub_found = redact_body(val_str)
+            out[key_str] = cleaned
+            redacted.extend(sub_found)
     return out, redacted
 
 
-def redact_body(body: Optional[str]) -> (str, List[str]):
-    """Best-effort redaction of common secret-shaped JSON fields in a response
-    or request body. Deliberately a regex, not a full JSON parse: response
-    bodies are frequently not valid JSON (HTML error pages, truncated output,
-    plain text), and a parse failure must never cause us to skip redaction
-    silently. A regex over the raw text degrades gracefully instead.
-    """
+def redact_body(body: Optional[str]) -> Tuple[str, List[str]]:
+    """Redact JSON string/scalar secret fields, key=value secrets, Bearer tokens, and JWTs."""
     if not body:
         return (body or ""), []
     found: List[str] = []
 
-    def _sub(m: "re.Match[str]") -> str:
-        found.append(m.group(0).split('"')[1])  # the field name
+    def _sub_json_str(m: "re.Match[str]") -> str:
+        found.append(m.group(2))
         return f'{m.group(1)}"{REDACTED_PLACEHOLDER}"'
 
-    redacted_body = _REDACT_BODY_FIELD_PATTERN.sub(_sub, body)
+    def _sub_json_scalar(m: "re.Match[str]") -> str:
+        found.append(m.group(2))
+        return f'{m.group(1)}"{REDACTED_PLACEHOLDER}"'
+
+    def _sub_kv(m: "re.Match[str]") -> str:
+        found.append(m.group(1))
+        return f"{m.group(1)}{m.group(2)}{REDACTED_PLACEHOLDER}"
+
+    def _sub_bearer(m: "re.Match[str]") -> str:
+        found.append("Authorization")
+        return f"{m.group(1)}{REDACTED_PLACEHOLDER}"
+
+    def _sub_jwt(_m: "re.Match[str]") -> str:
+        found.append("jwt")
+        return REDACTED_PLACEHOLDER
+
+    redacted_body = _REDACT_JSON_STR_PATTERN.sub(_sub_json_str, body)
+    redacted_body = _REDACT_JSON_SCALAR_PATTERN.sub(_sub_json_scalar, redacted_body)
+    redacted_body = _REDACT_BEARER_PATTERN.sub(_sub_bearer, redacted_body)
+    redacted_body = _REDACT_KV_PATTERN.sub(_sub_kv, redacted_body)
+    redacted_body = _REDACT_JWT_PATTERN.sub(_sub_jwt, redacted_body)
     return redacted_body, found
+
+
+def redact_url(url: str) -> Tuple[str, List[str]]:
+    """Redact credentials in userinfo or sensitive query parameters in a URL."""
+    if not url:
+        return "", []
+    found: List[str] = []
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return redact_body(url)
+    netloc = parts.netloc
+    if "@" in netloc:
+        _userinfo, hostpart = netloc.rsplit("@", 1)
+        netloc = f"{REDACTED_PLACEHOLDER}@{hostpart}"
+        found.append("url_userinfo")
+    query = parts.query
+    if query:
+        query, q_found = redact_body(query)
+        found.extend(q_found)
+    return urlunsplit((parts.scheme, netloc, parts.path, query, parts.fragment)), found
+
+
+def _shell_single_quote(value: str) -> str:
+    return "'" + value.replace("'", "'\"'\"'") + "'"
+
+
+def _shell_double_quote(value: str) -> str:
+    escaped = (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("$", "\\$")
+        .replace("`", "\\`")
+    )
+    return f'"{escaped}"'
 
 
 def build_curl_command(method: str, url: str, headers: Optional[Dict[str, str]],
                         body: Optional[str]) -> str:
-    """A human-readable, copy-pasteable curl command for reports. Uses the
-    REDACTED headers/body (never the raw secret values) -- this string ends
-    up directly in report_agent's output, never only in local evidence.
-    """
+    """A human-readable, shell-safe curl command for reports using REDACTED inputs."""
     parts = ["curl", "-i", "-X", method]
     for k, v in (headers or {}).items():
         parts.append("-H")
-        parts.append(f'"{k}: {v}"')
+        parts.append(_shell_double_quote(f"{k}: {v}"))
     if body:
         parts.append("--data-raw")
-        parts.append(f"'{body}'")
-    parts.append(f'"{url}"')
+        parts.append(_shell_single_quote(body))
+    parts.append(_shell_double_quote(url))
     return " ".join(parts)
 
 
@@ -242,6 +330,111 @@ def sha256_of(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
 
 
+def extract_curl_response(data: Optional[Dict[str, Any]]) -> Tuple[int, Dict[str, str], str]:
+    """Read real MCP run_curl output ('response_headers', 'body_excerpt') as well as
+    legacy mock keys ('headers', 'body')."""
+    payload = data if isinstance(data, dict) else {}
+    status_code = int(payload.get("status_code") or 0)
+    raw_headers = payload.get("response_headers")
+    if raw_headers is None:
+        raw_headers = payload.get("headers")
+    headers = dict(raw_headers) if isinstance(raw_headers, dict) else {}
+    body = payload.get("body_excerpt")
+    if body is None:
+        body = payload.get("body")
+    return status_code, headers, str(body or "")
+
+
+def parse_poc_request(raw_poc: Any, target: Optional[str]) -> Tuple[str, Optional[str], Dict[str, str], Optional[str]]:
+    """Accept either structured {method, url, headers?, body?} or raw HTTP request text."""
+    base = str(target or "").strip()
+    if base and "://" not in base:
+        base = "http://" + base
+
+    if isinstance(raw_poc, dict):
+        method = str(raw_poc.get("method") or "GET").strip().upper()
+        raw_url = str(raw_poc.get("url") or "").strip()
+        url = (
+            raw_url
+            if raw_url.startswith(("http://", "https://"))
+            else (urljoin(base.rstrip("/") + "/", raw_url.lstrip("/")) if raw_url and base else None)
+        )
+        raw_hdrs = raw_poc.get("headers")
+        headers = (
+            {
+                str(k): str(v)
+                for k, v in raw_hdrs.items()
+                if str(k).strip().lower() not in _FORBIDDEN_CURL_HEADERS
+            }
+            if isinstance(raw_hdrs, dict)
+            else {}
+        )
+        body = raw_poc.get("body")
+        return method, url, headers, (str(body) if body is not None else None)
+
+    if isinstance(raw_poc, str) and raw_poc.strip():
+        text = raw_poc.strip()
+        if text.startswith(("http://", "https://")) and "\n" not in text:
+            return "GET", text, {}, None
+        normalized = text.replace("\r\n", "\n")
+        head_block, _, body_part = normalized.partition("\n\n")
+        lines = [ln for ln in head_block.split("\n") if ln.strip()]
+        if not lines:
+            return "GET", None, {}, None
+        first_parts = lines[0].strip().split()
+        if len(first_parts) >= 2 and first_parts[0].upper() in {
+            "GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"
+        }:
+            method = first_parts[0].upper()
+            req_target = first_parts[1]
+            headers: Dict[str, str] = {}
+            host_hdr = ""
+            for hline in lines[1:]:
+                if ":" not in hline:
+                    continue
+                hk, hv = hline.split(":", 1)
+                hk_clean = hk.strip()
+                hv_clean = hv.strip()
+                if hk_clean.lower() == "host":
+                    host_hdr = hv_clean
+                elif hk_clean.lower() not in _FORBIDDEN_CURL_HEADERS:
+                    headers[hk_clean] = hv_clean
+            if req_target.startswith(("http://", "https://")):
+                url = req_target
+            elif base:
+                url = urljoin(base.rstrip("/") + "/", req_target.lstrip("/"))
+            elif host_hdr:
+                scheme = "https" if host_hdr.endswith(":443") else "http"
+                url = f"{scheme}://{host_hdr}/{req_target.lstrip('/')}"
+            else:
+                url = None
+            return method, url, headers, (body_part if body_part else None)
+
+    return "GET", None, {}, None
+
+
+def resolve_safe_bundle_dir(finding_id: str) -> Optional[Path]:
+    """Confine PoC bundle output strictly under EVIDENCE_ROOT without traversal or symlinks."""
+    if not isinstance(finding_id, str) or not _FINDING_ID_RE.fullmatch(finding_id.strip()):
+        return None
+    EVIDENCE_ROOT.mkdir(parents=True, exist_ok=True)
+    if EVIDENCE_ROOT.is_symlink():
+        return None
+    root_resolved = EVIDENCE_ROOT.resolve()
+    candidate = EVIDENCE_ROOT / f"poc_{finding_id.strip()}"
+    if candidate.exists() and candidate.is_symlink():
+        return None
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(root_resolved) or resolved == root_resolved:
+        return None
+    return candidate
+
+
+def get_live_replay_arguments(bundle_rel_posix: str, fallback: Dict[str, Any]) -> Dict[str, Any]:
+    cached = _LIVE_REPLAY_CACHE.get(bundle_rel_posix.rstrip("/"))
+    return dict(cached) if isinstance(cached, dict) else dict(fallback)
+
+
 # ---------------------------------------------------------------------------
 # capture_poc_bundle
 # ---------------------------------------------------------------------------
@@ -249,16 +442,24 @@ def sha256_of(text: str) -> str:
 def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict[str, Any]:
     """Implements the capture_poc_bundle tool. `arguments` must match
     config/internal_tool_schemas.json's capture_poc_bundle.request shape:
-    {finding_id, target, poc_request: {method, url, headers?, body?}}.
+    {finding_id, target, poc_request: {method, url, headers?, body?} | raw_http_string}.
     """
     errors: List[str] = []
-    finding_id = arguments.get("finding_id")
+    if not isinstance(arguments, dict):
+        return {
+            "status": "invalid_input",
+            "evidence_bundle_path": None,
+            "response_sha256": None,
+            "curl_command": None,
+            "redacted_fields": [],
+            "approval": None,
+            "errors": ["capture_poc_bundle arguments must be an object"],
+        }
+
+    raw_finding_id = arguments.get("finding_id")
+    finding_id = raw_finding_id.strip() if isinstance(raw_finding_id, str) else ""
     target = arguments.get("target")
-    poc_request = arguments.get("poc_request") or {}
-    method = (poc_request.get("method") or "GET").upper()
-    url = poc_request.get("url")
-    req_headers = poc_request.get("headers") or {}
-    req_body = poc_request.get("body")
+    method, url, req_headers, req_body = parse_poc_request(arguments.get("poc_request"), target)
 
     if not finding_id or not target or not url:
         return {
@@ -271,6 +472,18 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
             "errors": ["capture_poc_bundle requires finding_id, target, and poc_request.url"],
         }
 
+    bundle_dir = resolve_safe_bundle_dir(finding_id)
+    if bundle_dir is None:
+        return {
+            "status": "invalid_input",
+            "evidence_bundle_path": None,
+            "response_sha256": None,
+            "curl_command": None,
+            "redacted_fields": [],
+            "approval": None,
+            "errors": ["finding_id must match ^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$ without path separators"],
+        }
+
     curl_args: Dict[str, Any] = {"url": url, "method": method, "include_body": True}
     if req_headers:
         curl_args["headers"] = req_headers
@@ -278,22 +491,33 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
         curl_args["body"] = req_body
 
     result = call_tool("run_curl", curl_args)
+    if not isinstance(result, dict):
+        result = {"status": "error", "error": "run_curl returned non-object result"}
     status = result.get("status", "error")
 
     if status == "approval_required":
+        data_obj = result.get("data")
+        approval_obj = (
+            (data_obj.get("approval") if isinstance(data_obj, dict) else None)
+            or result.get("approval")
+        )
+        appr_id = approval_obj.get("approval_id") if isinstance(approval_obj, dict) else result.get("approval_id")
+        appr_errs = [f"human approval required ({appr_id})"] if appr_id else ["human approval required"]
         return {
             "status": status,
             "evidence_bundle_path": None,
             "response_sha256": None,
             "curl_command": None,
             "redacted_fields": [],
-            "approval": result.get("data", {}).get("approval") or result.get("approval"),
-            "errors": [],
+            "approval": approval_obj,
+            "errors": appr_errs,
         }
 
     if status not in _SUCCESS_LIKE:
         err = result.get("error") or {}
         msg = err.get("message") if isinstance(err, dict) else str(err)
+        if not msg and isinstance(result.get("errors"), list) and result["errors"]:
+            msg = str(result["errors"][0])
         errors.append(msg or f"run_curl returned status={status!r}")
         return {
             "status": status,
@@ -305,47 +529,67 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
             "errors": errors,
         }
 
-    data = result.get("data") or {}
-    resp_status_code = data.get("status_code", 0)
-    resp_headers = data.get("headers") or {}
-    resp_body = data.get("body") or ""
+    resp_status_code, resp_headers, resp_body = extract_curl_response(result.get("data"))
 
+    redacted_url, url_redacted_fields = redact_url(url)
     redacted_req_headers, req_redacted_names = redact_headers(req_headers)
     redacted_resp_headers, resp_redacted_names = redact_headers(resp_headers)
     redacted_resp_body, resp_body_redacted_fields = redact_body(resp_body)
     redacted_req_body, req_body_redacted_fields = redact_body(req_body)
 
     all_redacted = sorted(set(
-        req_redacted_names + resp_redacted_names
-        + resp_body_redacted_fields + req_body_redacted_fields
+        url_redacted_fields
+        + req_redacted_names
+        + resp_redacted_names
+        + resp_body_redacted_fields
+        + req_body_redacted_fields
     ))
 
-    request_http = build_request_http(method, url, redacted_req_headers, redacted_req_body)
+    request_http = build_request_http(method, redacted_url, redacted_req_headers, redacted_req_body)
     response_http = build_response_http(resp_status_code, redacted_resp_headers, redacted_resp_body)
-    curl_command = build_curl_command(method, url, redacted_req_headers, redacted_req_body)
+    curl_command = build_curl_command(method, redacted_url, redacted_req_headers, redacted_req_body)
     response_sha256 = sha256_of(response_http)
 
-    bundle_dir = EVIDENCE_ROOT / f"poc_{finding_id}"
     bundle_dir.mkdir(parents=True, exist_ok=True)
-    (bundle_dir / "request.http").write_text(request_http, encoding="utf-8")
-    (bundle_dir / "response.http").write_text(response_http, encoding="utf-8")
-    (bundle_dir / "curl_command.txt").write_text(curl_command + "\n", encoding="utf-8")
+    for fname, content in (
+        ("request.http", request_http),
+        ("response.http", response_http),
+        ("curl_command.txt", curl_command + "\n"),
+    ):
+        fpath = bundle_dir / fname
+        if fpath.is_symlink():
+            raise PermissionError(f"refusing to write through symlink: {fpath}")
+        fpath.write_text(content, encoding="utf-8")
+
+    redacted_replay_args: Dict[str, Any] = {
+        "url": redacted_url,
+        "method": method,
+        "include_body": True,
+    }
+    if redacted_req_headers:
+        redacted_replay_args["headers"] = redacted_req_headers
+    if redacted_req_body and method not in ("GET", "HEAD", "OPTIONS"):
+        redacted_replay_args["body"] = redacted_req_body
+
+    evidence_rel_posix = bundle_dir.relative_to(PROJECT_ROOT).as_posix()
+    _LIVE_REPLAY_CACHE[evidence_rel_posix] = dict(curl_args)
 
     meta = {
         "finding_id": finding_id,
         "target": target,
         "method": method,
-        "url": url,
+        "url": redacted_url,
         "response_sha256": response_sha256,
         "redacted_fields": all_redacted,
         "captured_at": datetime.now(timezone.utc).isoformat(),
-        # Stored so verify_poc_bundle can reissue the exact same call without
-        # the caller needing to re-supply poc_request a second time.
-        "replay_arguments": curl_args,
+        "replay_arguments": redacted_replay_args,
     }
-    (bundle_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    meta_path = bundle_dir / "meta.json"
+    if meta_path.is_symlink():
+        raise PermissionError(f"refusing to write through symlink: {meta_path}")
+    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    evidence_bundle_path = str(bundle_dir.relative_to(PROJECT_ROOT)) + "/"
+    evidence_bundle_path = evidence_rel_posix + "/"
 
     return {
         "status": status,

@@ -93,11 +93,11 @@ Takes `{}` (no arguments, `additionalProperties: false`). Returns server version
 
 ## 3. Implemented External Tools (Input Reference)
 
-All 15 External tools below are implemented and appear in `tools/list` (`mcp_server/config/tools.jsonl`, V1–V16). Where `mcp_server/schemas/execution_request.json` still shows the original draft shapes, `tools.jsonl` is authoritative. Profiles are selected via `arguments.profile` and default as noted (`run_httpx`: `probe`, `run_whatweb`: `quiet`, `run_ffuf`: `dir_discovery`, `run_cors_scan`: `basic`, `run_sqlmap`: `GET`).
+All 15 External tools below are implemented and appear in `tools/list` (`mcp_server/config/tools.jsonl`, V1–V16). Where `mcp_server/schemas/execution_request.json` still shows the original draft shapes, `tools.jsonl` is authoritative. Profiles are selected via `arguments.profile` (except `profile_alias` tools: `run_curl` and `run_sqlmap` select via `arguments.method`, and `run_nmap_vuln` selects via `arguments.script_set`) and default as noted (`run_httpx`: `probe`, `run_whatweb`: `quiet`, `run_ffuf`: `dir_discovery`, `run_cors_scan`: `basic`, `run_sqlmap`: `GET`, `run_nmap_vuln`: `safe_vuln`).
 
 | Tool | Required Inputs | Optional Inputs & Defaults (from `execution_request.json`) | Notes |
 | :--- | :--- | :--- | :--- |
-| `run_dig` | `domain` (`host`) | `record_type`: enum `A\|AAAA\|MX\|NS\|TXT\|SOA\|ALL` (default `"ALL"`), `nameserver` (`host`) | `QUIET` passive DNS lookup |
+| `run_dig` | `domain` (`host`) | `record_type`: enum `A\|AAAA\|MX\|NS\|TXT\|SOA\|ANY` (default `"ANY"`), `nameserver` (`host`) | `QUIET` passive DNS lookup |
 | `run_whois` | `domain` (`host`) | *(none)* | `QUIET` passive WHOIS lookup |
 | `run_subfinder` | `domain` (`host`) | *(none)* | `QUIET` passive subdomain discovery |
 | `run_httpx` | `url` (`url`) | `profile`: enum `probe\|tech` (default `"probe"`) | **Single URL — not a `urls` array.** See `docs/examples/httpx/` |

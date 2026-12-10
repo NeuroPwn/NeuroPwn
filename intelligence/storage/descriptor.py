@@ -1625,7 +1625,8 @@ def publish_structured_update(
                 if s_snap["source_id"] not in k_doc_sources and s_snap["source_id"] not in KNOWLEDGE_SOURCE_IDS:
                     kdb.execute("UPDATE snapshots SET active=0 WHERE source_id=?", (s_snap["source_id"],))
                     kdb.execute(
-                        "INSERT INTO snapshots VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                        "INSERT INTO snapshots(id, source_id, revision, fetched_at, sha256, path, kind, active, status) "
+                        "VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                         "active=excluded.active,status=excluded.status",
                         tuple(s_snap),
                     )

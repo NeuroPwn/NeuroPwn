@@ -42,8 +42,9 @@ def _looks_like_text(file_name: str, data: bytes) -> bool:
     try:
         data.decode("utf-8")
         return True
-    except UnicodeDecodeError:
-        return False
+    except UnicodeDecodeError as exc:
+        # Allow a multi-byte UTF-8 sequence truncated right at the read cap boundary.
+        return exc.start >= max(0, len(data) - 3)
 
 
 class ArtifactManager:

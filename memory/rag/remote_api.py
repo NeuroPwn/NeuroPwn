@@ -125,7 +125,7 @@ class NativeBackend:
         root = self.engine.settings.root
         paths = [
             root / x["path"]
-            for x in json.loads((root / "ASSET_MANIFEST.json").read_text())["assets"]
+            for x in json.loads((root / "ASSET_MANIFEST.json").read_text(encoding="utf-8"))["assets"]
         ]
         self.assets = [(p, p.stat().st_size, p.stat().st_mtime_ns) for p in paths]
 

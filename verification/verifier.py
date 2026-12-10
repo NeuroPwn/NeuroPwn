@@ -41,54 +41,96 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Optional
 
-# verifier.py deliberately reuses poc_bundler's redaction/HTTP-reconstruction
-# helpers and ToolCaller interface rather than duplicating them -- "verify"
-# is a second step on top of "capture", not a parallel, independent module.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import poc_bundler as pb  # noqa: E402
+try:
+    from . import poc_bundler as pb
+except ImportError:
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import poc_bundler as pb  # type: ignore[no-redef]
 
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BASE_DIR.parent
+EVIDENCE_ROOT = pb.EVIDENCE_ROOT
 
 
-def _load_bundle_meta(evidence_bundle_path: str) -> Dict[str, Any]:
-    bundle_dir = PROJECT_ROOT / evidence_bundle_path
+def _resolve_confined_bundle_dir(evidence_bundle_path: str) -> Path:
+    """Resolve evidence_bundle_path strictly inside EVIDENCE_ROOT; reject '..', abs paths, symlinks."""
+    if not isinstance(evidence_bundle_path, str) or not evidence_bundle_path.strip():
+        raise ValueError("evidence_bundle_path must be a non-empty relative path")
+    norm = evidence_bundle_path.strip().replace("\\", "/").rstrip("/")
+    rel = PurePosixPath(norm)
+    if rel.is_absolute() or ":" in norm or ".." in rel.parts:
+        raise PermissionError(f"unsafe evidence_bundle_path rejected: {evidence_bundle_path!r}")
+    candidate = PROJECT_ROOT.joinpath(*rel.parts)
+    if EVIDENCE_ROOT.exists() and EVIDENCE_ROOT.is_symlink():
+        raise PermissionError("evidence root cannot be a symlink")
+    if candidate.is_symlink():
+        raise PermissionError(f"symlink evidence bundle rejected: {evidence_bundle_path!r}")
+    ev_resolved = EVIDENCE_ROOT.resolve()
+    cand_resolved = candidate.resolve()
+    if not cand_resolved.is_relative_to(ev_resolved) or cand_resolved == ev_resolved:
+        raise PermissionError(
+            f"evidence_bundle_path must reside inside data/evidence/: {evidence_bundle_path!r}"
+        )
+    return candidate
+
+
+def _load_bundle_meta(bundle_dir: Path) -> Dict[str, Any]:
     meta_path = bundle_dir / "meta.json"
-    if not meta_path.is_file():
-        raise FileNotFoundError(f"no meta.json at {meta_path}")
-    return json.loads(meta_path.read_text(encoding="utf-8"))
+    if meta_path.is_symlink() or not meta_path.is_file():
+        raise FileNotFoundError(f"no regular meta.json in {bundle_dir.name}")
+    parsed = json.loads(meta_path.read_text(encoding="utf-8"))
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("replay_arguments"), dict):
+        raise ValueError("invalid bundle meta.json: missing replay_arguments object")
+    return parsed
 
 
-def _load_original_response(evidence_bundle_path: str) -> str:
-    bundle_dir = PROJECT_ROOT / evidence_bundle_path
+def _load_original_response(bundle_dir: Path) -> str:
     resp_path = bundle_dir / "response.http"
-    if not resp_path.is_file():
-        raise FileNotFoundError(f"no response.http at {resp_path}")
+    if resp_path.is_symlink() or not resp_path.is_file():
+        raise FileNotFoundError(f"no regular response.http in {bundle_dir.name}")
     return resp_path.read_text(encoding="utf-8")
 
 
-def _replay(call_tool: "pb.ToolCaller", replay_arguments: Dict[str, Any]) -> Dict[str, Any]:
+def _replay(call_tool: "pb.ToolCaller", replay_arguments: Dict[str, Any],
+            *, bypass_dedup: bool = True) -> Dict[str, Any]:
     """One fresh run_curl call, redacted the same way poc_bundler does, so a
     hash/content comparison between original and replay is apples-to-apples.
     Returns {status, redacted_response_http, response_sha256, error, approval}.
     """
-    result = call_tool("run_curl", replay_arguments)
+    call_args = dict(replay_arguments)
+    method = str(call_args.get("method") or "GET").upper()
+    # Prevent MCP 1-hour deduplication cache from short-circuiting read-only replay
+    # while keeping approval-gated state-changing fingerprints unchanged.
+    if bypass_dedup and method in ("GET", "HEAD", "OPTIONS") and "max_body_bytes" not in call_args:
+        call_args["max_body_bytes"] = 19999
+
+    result = call_tool("run_curl", call_args)
+    if not isinstance(result, dict):
+        result = {"status": "error", "error": "run_curl returned non-object result"}
     status = result.get("status", "error")
 
     if status == "approval_required":
+        data_obj = result.get("data")
+        approval_obj = (
+            (data_obj.get("approval") if isinstance(data_obj, dict) else None)
+            or result.get("approval")
+        )
         return {
             "status": status,
             "redacted_response_http": None,
             "response_sha256": None,
             "error": None,
-            "approval": result.get("data", {}).get("approval") or result.get("approval"),
+            "approval": approval_obj,
         }
     if status not in pb._SUCCESS_LIKE:
         err = result.get("error") or {}
         msg = err.get("message") if isinstance(err, dict) else str(err)
+        if not msg and isinstance(result.get("errors"), list) and result["errors"]:
+            msg = str(result["errors"][0])
         return {
             "status": status,
             "redacted_response_http": None,
@@ -97,10 +139,10 @@ def _replay(call_tool: "pb.ToolCaller", replay_arguments: Dict[str, Any]) -> Dic
             "approval": None,
         }
 
-    data = result.get("data") or {}
-    resp_headers, _ = pb.redact_headers(data.get("headers") or {})
-    resp_body, _ = pb.redact_body(data.get("body") or "")
-    response_http = pb.build_response_http(data.get("status_code", 0), resp_headers, resp_body)
+    status_code, raw_headers, raw_body = pb.extract_curl_response(result.get("data"))
+    resp_headers, _ = pb.redact_headers(raw_headers)
+    resp_body, _ = pb.redact_body(raw_body)
+    response_http = pb.build_response_http(status_code, resp_headers, resp_body)
     return {
         "status": status,
         "redacted_response_http": response_http,
@@ -115,11 +157,29 @@ def verify_poc_bundle(arguments: Dict[str, Any], call_tool: "pb.ToolCaller") -> 
     config/internal_tool_schemas.json's verify_poc_bundle.request shape:
     {evidence_bundle_path, confirmation_marker, negative_control?}.
     """
+    if not isinstance(arguments, dict):
+        return {
+            "status": "invalid_input",
+            "reproduced": False,
+            "marker_in_original": None,
+            "marker_in_replay": None,
+            "baseline_checked": False,
+            "baseline_clean": None,
+            "fresh_response_sha256": None,
+            "approval": None,
+            "errors": ["verify_poc_bundle arguments must be an object"],
+        }
+
     evidence_bundle_path = arguments.get("evidence_bundle_path")
     confirmation_marker = arguments.get("confirmation_marker")
     negative_control = arguments.get("negative_control")
 
-    if not evidence_bundle_path or not confirmation_marker:
+    if (
+        not isinstance(evidence_bundle_path, str)
+        or not evidence_bundle_path.strip()
+        or not isinstance(confirmation_marker, str)
+        or not confirmation_marker
+    ):
         return {
             "status": "invalid_input",
             "reproduced": False,
@@ -133,9 +193,24 @@ def verify_poc_bundle(arguments: Dict[str, Any], call_tool: "pb.ToolCaller") -> 
         }
 
     try:
-        meta = _load_bundle_meta(evidence_bundle_path)
-        original_response_http = _load_original_response(evidence_bundle_path)
-    except FileNotFoundError as exc:
+        bundle_dir = _resolve_confined_bundle_dir(evidence_bundle_path)
+    except (PermissionError, ValueError) as exc:
+        return {
+            "status": "invalid_input",
+            "reproduced": False,
+            "marker_in_original": None,
+            "marker_in_replay": None,
+            "baseline_checked": False,
+            "baseline_clean": None,
+            "fresh_response_sha256": None,
+            "approval": None,
+            "errors": [str(exc)],
+        }
+
+    try:
+        meta = _load_bundle_meta(bundle_dir)
+        original_response_http = _load_original_response(bundle_dir)
+    except (FileNotFoundError, OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         return {
             "status": "error",
             "reproduced": False,
@@ -149,9 +224,14 @@ def verify_poc_bundle(arguments: Dict[str, Any], call_tool: "pb.ToolCaller") -> 
         }
 
     marker_in_original = confirmation_marker in original_response_http
+    rel_key = bundle_dir.relative_to(PROJECT_ROOT).as_posix()
+    replay_args = pb.get_live_replay_arguments(rel_key, meta["replay_arguments"])
 
-    replay = _replay(call_tool, meta["replay_arguments"])
+    replay = _replay(call_tool, replay_args, bypass_dedup=True)
     if replay["status"] == "approval_required":
+        appr = replay["approval"]
+        appr_id = appr.get("approval_id") if isinstance(appr, dict) else None
+        appr_errs = [f"human approval required ({appr_id})"] if appr_id else ["human approval required"]
         return {
             "status": "approval_required",
             "reproduced": False,
@@ -160,8 +240,8 @@ def verify_poc_bundle(arguments: Dict[str, Any], call_tool: "pb.ToolCaller") -> 
             "baseline_checked": False,
             "baseline_clean": None,
             "fresh_response_sha256": None,
-            "approval": replay["approval"],
-            "errors": [],
+            "approval": appr,
+            "errors": appr_errs,
         }
     if replay["status"] not in pb._SUCCESS_LIKE:
         return {

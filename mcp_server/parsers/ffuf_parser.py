@@ -42,11 +42,23 @@ def parse_ffuf_output(stdout: str, stderr: str, context: ParseContext) -> dict[s
     for item in raw_results[:MAX_RESULTS]:
         if not isinstance(item, dict):
             continue
-        entry = {
-            key: item[key]
-            for key in _ALLOWED_RESULT_FIELDS
-            if key in item and isinstance(item[key], (str, int, float))
-        }
+        entry: dict[str, Any] = {}
+        for key in _ALLOWED_RESULT_FIELDS:
+            if key not in item:
+                continue
+            val = item[key]
+            if isinstance(val, (str, int, float)) and not isinstance(val, bool):
+                entry[key] = val
+            elif key == "input" and isinstance(val, dict):
+                clean_input = {
+                    str(k): v
+                    for k, v in list(val.items())[:10]
+                    if isinstance(k, str)
+                    and isinstance(v, (str, int, float))
+                    and not isinstance(v, bool)
+                }
+                if clean_input:
+                    entry[key] = clean_input
         if entry:
             results.append(entry)
 

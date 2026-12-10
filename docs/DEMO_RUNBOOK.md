@@ -10,7 +10,7 @@ Use **only** an authorized local lab target (OWASP Juice Shop running locally in
 2. Open **PowerShell** in the `NeuroPwn` repository root and activate the virtual environment:
 
 ```powershell
-cd "C:\Users\NOUR SOFT\Desktop\depi project\NeuroPwn"
+cd "<path-to-NeuroPwn>"
 .\.venv\Scripts\Activate.ps1
 ```
 
@@ -148,5 +148,5 @@ Remove-Item Env:NEUROPWN_SCOPE_FILE -ErrorAction SilentlyContinue
 | **Docker Desktop not running / `DOCKER_UNAVAILABLE`** | Switch immediately to `--mock`: `python -m mcp_server.main --mock --transport stdio` with `NEUROPWN_SCOPE_FILE=docs\scope_demo.json`. State clearly to the audience that mock fixtures are active while the full security/approval/audit pipeline is still running live. |
 | **`IMAGE_MISSING`** | Build missing image: `.\.venv\Scripts\python.exe scripts/build_images.py` (or `--only run_nmap` / `--only run_curl`), or fall back to `--mock` if offline. |
 | **`TOOL_NOT_ALLOWED` or empty tool list** | Ensure `NEUROPWN_SCOPE_FILE` points to `docs\scope_demo.json` (team `config/scope.json` without an `mcp` block fails closed with `allowed_tools: []`). |
-| **`POLICY_DENIED` (`passive_first`)** | Ensure you are using `docs\scope_demo.json` (`passive_first: false`), since passive `QUIET` tools (`run_dig`, `run_whois`, `run_subfinder`) belong to the tools-owner phase. |
+| **`POLICY_DENIED` (`passive_first`)** | Use `config/scope.json` or `docs\scope_demo.json` (`passive_first: false`), or run one of the shipped `QUIET` passive tools (`run_dig`, `run_whois`, `run_subfinder`, `run_whatweb`, `run_jwt_scan`) first when `passive_first: true`. |
 | **Container cannot reach `127.0.0.1:3000`** | Use `$LAB_IP` (Juice Shop's container IP on the Docker bridge network) instead of `127.0.0.1`. |

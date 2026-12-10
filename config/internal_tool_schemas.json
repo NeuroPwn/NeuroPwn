@@ -1,6 +1,6 @@
 {
-  "version": "1.1",
-  "note": "These 7 tools are NOT part of NeuroPwn-MCP (the external pentest-tool service). They are internal to NeuroPwn/core, NeuroPwn/memory, NeuroPwn/verification and NeuroPwn/reporting, owned by this team. Field vocabulary (lead statuses, verdicts) is taken verbatim from agents/operator.md and agents/verifier_agent.md — do not invent new status values without updating both the agent prose and this file together. Two of the 7 (capture_poc_bundle, verify_poc_bundle) are internal tools that themselves call OUT to an external MCP tool (run_curl) to do their actual HTTP work — see their own 'description' for why, and the 'status' field below mirrors execution_result.json's vocabulary (CONTRACTS.md Section 5) for exactly that reason.",
+  "version": "1.2",
+  "note": "These 8 tools are NOT part of NeuroPwn-MCP (the external pentest-tool service). They are internal to NeuroPwn/core, NeuroPwn/memory, NeuroPwn/verification and NeuroPwn/reporting, owned by this team. Field vocabulary (lead statuses, verdicts) is taken verbatim from agents/operator.md and agents/verifier_agent.md — do not invent new status values without updating both the agent prose and this file together. Two of the 8 (capture_poc_bundle, verify_poc_bundle) are internal tools that themselves call OUT to an external MCP tool (run_curl) to do their actual HTTP work — see their own 'description' for why, and the 'status' field below mirrors execution_result.json's vocabulary (CONTRACTS.md Section 5) for exactly that reason. cve_rag_search routes either to the remote Tailscale RAG HTTPS API (RAG_MODE=remote) or the local SQLite/native RAG cache.",
   "tools": {
     "delegate_to_agent": {
       "owner": "core/orchestrator.py",
@@ -135,7 +135,7 @@
         "properties": {
           "status": "success | deduplicated | approval_required | busy | denied | invalid_input | tool_failed | timeout | error — mirrors run_curl's own execution_result.json status (this tool adds no new status values of its own)",
           "evidence_bundle_path": "string | null — e.g. 'data/evidence/poc_WEB-001/'; null unless status is success or deduplicated",
-          "response_sha256": "string | null — SHA-256 of the REDACTED response body; null unless status is success or deduplicated",
+          "response_sha256": "string | null — SHA-256 of the REDACTED HTTP response (status line, headers, and body); null unless status is success or deduplicated",
           "curl_command": "string | null — a replayable curl command line, reconstructed from poc_request, for human reference in reports",
           "redacted_fields": "[string] — header/body field names that were masked before saving/hashing (e.g. 'Authorization', 'Set-Cookie', 'password')",
           "approval": "object | null — present only when status is approval_required: {approval_id, state, expires_at}, copied verbatim from run_curl's own result",
@@ -237,6 +237,36 @@
             "low": "integer", "info": "integer", "suppressed": "integer"
           },
           "errors": ["string"]
+        }
+      }
+    },
+
+    "cve_rag_search": {
+      "owner": "memory/rag/remote_client.py | memory/rag/cve_mcp_tool.py",
+      "callable_by": ["cve_rag_agent"],
+      "description": "Retrieve authoritative CVE records, publication years, CVSS scores, CWE IDs, and detection-level PoC scenarios from the Tailscale remote RAG API (when RAG_MODE=remote) or the local SQLite FTS5 / native intelligence cache.",
+      "request": {
+        "required": ["technology", "query"],
+        "properties": {
+          "technology": "string — canonical product or service name (1..120 chars)",
+          "version": "string — target version string, or empty string for product-level search",
+          "query": "string — free-text FTS/semantic query (1..200 chars)",
+          "dynamic_context": "[string] — optional Recon rank-booster keywords (OS, WAF, modules, ports; max 10 items)",
+          "max_results": "integer — 1..25, default 10",
+          "include_exploits": "boolean — include linked PoC/exploit scenarios, default true"
+        }
+      },
+      "response": {
+        "required": ["tool", "status", "result", "meta"],
+        "properties": {
+          "tool": "cve_rag_search",
+          "status": "success | no_data | error",
+          "result": {
+            "vulnerabilities": ["object — cve_id, severity, cvss, description, affected, fixed_version, cwe_id, published_date, published_year, version_match"],
+            "exploits": ["object — id, cve_id, title, description, source"]
+          },
+          "meta": "object — query, count, exploit_count, source, meta_message, request_signature",
+          "error": "object | null — code and message when status is error"
         }
       }
     }

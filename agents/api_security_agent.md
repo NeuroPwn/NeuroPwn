@@ -27,7 +27,7 @@ Follow a strict **`QUIET` → `MODERATE` → `LOUD`** progression:
 1. **Check Existing State (`QUIET`):** Call `query_findings_db` to retrieve known base URLs, API paths, discovered tokens, and tech stacks.
 2. **API Surface Discovery (`MODERATE`):**
    - Check common OpenAPI/Swagger and GraphQL paths (`/openapi.json`, `/swagger.json`, `/api-docs`, `/v2/api-docs`, `/v3/api-docs`, `/graphql`) using `run_curl` and targeted `run_ffuf` scans.
-   - Check version shadow paths (`/api/v1/`, `/api/v2/`, `/api/v3/`) and allowed HTTP methods (`OPTIONS`, `GET`, `POST` first; `PUT`/`DELETE`/`PATCH` carry no special flag — call them the same way, and an unapproved one comes back `status: "approval_required"`, see CONTRACTS.md Section 4).
+   - Check version shadow paths (`/api/v1/`, `/api/v2/`, `/api/v3/`) and allowed HTTP methods (`OPTIONS` and `GET` first; state-changing `POST`/`PUT`/`DELETE`/`PATCH` carry no special flag — call them the same way, and an unapproved one comes back `status: "approval_required"`, see CONTRACTS.md Section 4).
 3. **Token & Configuration Analysis (`QUIET` → `MODERATE`):**
    - Inspect captured tokens offline with `run_jwt_scan` (`alg:none`, algorithm confusion `RS256`→`HS256`, claim tampering, `kid`/`jku` anomalies, weak signing secrets).
    - Check API CORS policies with `run_cors_scan`.
@@ -35,7 +35,7 @@ Follow a strict **`QUIET` → `MODERATE` → `LOUD`** progression:
    - Prioritize **API1:2023 (BOLA/IDOR)** on every endpoint accepting object IDs (URL path, query, JSON body, or GraphQL `node()` queries).
    - Test **API2 (Broken Authentication)**, **API3 (Broken Object Property Level Authorization / Mass Assignment / Excessive Data Exposure)**, **API5 (BFLA / Admin Endpoint Access)**, **API6 (Sensitive Business Flows)**, **API7 (SSRF)**, **API8 (Security Misconfiguration)**, and **API9 (Improper Inventory / Shadow APIs)**.
    - For GraphQL endpoints, check introspection, field suggestion leakage, alias/batching abuse, and missing field-level authorization.
-   - Use `run_sqlmap` (`LOUD`) only when JSON/header/query API parameters exhibit injection signals — arguments are `{url, parameter, method, data, timeout_s, retries}` (see `web_pentest_agent.md` Section 2 for the full field reference); `parameter` is required, there are no `--level`/`--risk` flags.
+   - Use `run_sqlmap` (`LOUD`) only when JSON/header/query API parameters exhibit injection signals — arguments are `{url, parameter, method, data, timeout_s, retries}` (`parameter` is required, `method` is `GET` or `POST`, `data` is `POST`-only; there are no `--level`/`--risk` flags).
 5. **Emit Reproducible PoCs:** Include the exact `poc_request`, `evidence_excerpt`, and `confirmation_marker` for every finding so `verifier_agent` can replay and verify it.
 
 ## 2. OWASP API Top 10 (2023) Coverage Map
@@ -63,9 +63,7 @@ Map every finding to its exact category:
 
 ## 4. Known Bypass Techniques (curated reference)
 
-`web_pentest_agent.md` Section 5 has the
-SQLi/XSS/CORS/JWT set shared with it — this section covers the API-specific
-classes that agent doesn't test.
+In addition to standard SQLi, CORS (`run_cors_scan`), and offline JWT (`run_jwt_scan`: `{token, checks[]}`) checks, test these API-specific classes:
 
 **API1:2023 — BOLA/IDOR:**
 - Substitute object IDs (sequential, UUID, or otherwise) with another
@@ -89,10 +87,12 @@ classes that agent doesn't test.
 
 **API7:2023 — SSRF:**
 - On any parameter that accepts a URL (webhooks, image-fetch-by-URL,
-  PDF-from-URL, etc.), test internal/metadata targets: cloud metadata
-  endpoints, `http://localhost`, `file://` — note that our own
-  `config/scope.json` already excludes the AWS metadata IP from
-  `out_of_scope`, so a hit there is specifically significant, not noise.
+  PDF-from-URL, etc.), check whether server-side fetches can reach internal
+  loopback services (`http://localhost`, `http://127.0.0.1`) — note that
+  `config/scope.json` explicitly places the cloud metadata IP `169.254.169.254`
+  in `out_of_scope`, so never target out-of-scope hosts directly with MCP
+  tools; prove SSRF safely against in-scope loopback ports or benign response
+  differentials.
 - If raw internal IPs/hostnames are blocklisted, test alternate encodings
   that resolve to the same place (decimal/octal/hex IP forms) and
   redirect chains (a whitelisted URL that 302s to an internal target).
@@ -106,10 +106,10 @@ classes that agent doesn't test.
   single-use state.
 - Negative/boundary values: a quantity, price, or discount field accepting a
   negative number can flip a charge into a credit.
-- Race conditions on single-use operations (coupon redemption, balance
-  transfer, vote/like-once actions): fire the same request several times in
-  parallel and check whether the single-use constraint actually holds under
-  concurrency.
+- Idempotency & replay checks on single-use operations (coupon redemption,
+  balance transfer, vote/like-once actions): send one sequential replay within
+  scope rate limits (MCP runs one tool execution at a time and enforces
+  `no_dos: true`) to verify whether single-use state transitions are enforced.
 
 ## 5. Required JSON Output
 
@@ -149,7 +149,9 @@ Return ONLY a single valid JSON object matching `config/output_schemas.json` (`a
     }
   ],
   "cve_enrichment_requests": [],
+  "leads": [],
   "mitre_techniques": ["T1190", "T1078"],
   "recommended_next_agent": "verifier_agent",
   "errors": []
 }
+```

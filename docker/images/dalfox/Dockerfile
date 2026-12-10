@@ -21,6 +21,7 @@ RUN printf '%s\n' \
 'done' \
 'floor=0' \
 'if [ -n "$rate" ]; then' \
+'  [ "$rate" -le 0 ] && rate=1' \
 '  floor=$((1000 / rate))' \
 '  [ "$rate" -gt 1000 ] && floor=0' \
 'fi' \

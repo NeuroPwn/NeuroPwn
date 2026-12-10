@@ -325,7 +325,7 @@ def _parse_entry(root: Path, source: Any, entry: dict[str, Any], min_year: int, 
         return {"documents":definitions()}
     if sid == "attack": return {"documents":attack_stix(data)}
     if sid == "cpe_dict": return {"cpe_items":cpe_dictionary_xml(data)}
-    if sid in ("asvs","cheatsheets","wstg","tool_docs"):
+    if sid in ("asvs","cheatsheets","wstg","tool_docs","payloadsallthethings","hacktricks"):
         def documents():
             members=zip_members(data,limit) if magic==b"PK" else [("source.md",data)]
             for name,content in members:
@@ -366,7 +366,7 @@ def ingest_local_manifest_dir(root: Path, manifest_dir: Path, *, profile: str="b
     resolved=manifest_dir.resolve()
     if not resolved.is_relative_to(root.resolve()) or not resolved.is_dir():
         raise ValueError("manifest_dir must be inside workspace root")
-    registry=Registry(root/"sources.yaml" if (root/"sources.yaml").exists() else ROOT/"sources.yaml")
+    registry=Registry(root/"sources.yaml" if (root/"sources.yaml").exists() else None)
     budget=Budget(root,0,int(registry.limits["disk_bytes"]))
     budget.reserve_bytes = 8*1024**3
     budget.check_disk()
@@ -565,7 +565,7 @@ def ingest_local_manifest_dir(root: Path, manifest_dir: Path, *, profile: str="b
                 if latest_v2["knowledge_db"] != latest_v2["graph_db"]:
                     k_graph = verify_graph_integrity(kconn)
                     graph = {**graph, "document_graph_valid": bool(k_graph.get("valid"))}
-                if not graph.get("valid"):
+                if not graph.get("valid") or (latest_v2["knowledge_db"] != latest_v2["graph_db"] and not graph.get("document_graph_valid")):
                     raise ValueError("Graph validation failed")
             graph_reused = False
             active = set(active_snaps_v2)
@@ -573,7 +573,7 @@ def ingest_local_manifest_dir(root: Path, manifest_dir: Path, *, profile: str="b
 
         missing = sorted(set(PROFILES[profile]["required_sources"]) - active)
         projection_path = root / "reports/authoritative-projection-final.json"
-        projection = json.loads(projection_path.read_text()) if projection_path.exists() else {}
+        projection = json.loads(projection_path.read_text(encoding="utf-8")) if projection_path.exists() else {}
         projection_current = (
             projection.get("status") == "verified"
             and bool(projection.get("sources"))

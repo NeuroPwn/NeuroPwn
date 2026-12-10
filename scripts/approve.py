@@ -23,21 +23,26 @@ from mcp_server.core.state_store import StateStore  # noqa: E402
 
 
 def _resolve_dir(env_name: str, default_rel: str) -> Path:
-    """Mirror mcp_server/main.py::_resolve_dir (NEUROPWN_STORAGE_DIR default: mcp_server/storage)."""
+    """Mirror mcp_server/main.py::_resolve_dir (default storage: mcp_server/storage)."""
     raw = os.getenv(env_name, default_rel)
     path = Path(raw)
     return path if path.is_absolute() else (REPO_ROOT / path)
 
 
-def _load_scope_for_cli(config_dir: Path) -> ScopeConfig:
-    """Resolve scope with the same priority as mcp_server/main.py:
-    1. NEUROPWN_SCOPE_FILE (fail closed if set but missing/invalid),
-    2. <config_dir>/scope.json (mcp_server/config/scope.json),
-    3. repo-root config/scope.json,
-    4. config_dir/scope.example.json, else a deny-all scope (fail closed)."""
+def _load_scope_for_cli(config_dir: Path, scope_override: str | None = None) -> ScopeConfig:
+    """Resolve scope with the same priority as core/cli.py and mcp_server/main.py:
+    1. Explicit --scope override (fail closed if missing/invalid),
+    2. NEUROPWN_SCOPE_FILE (fail closed if set but missing/invalid),
+    3. <config_dir>/scope.json (mcp_server/config/scope.json),
+    4. repo-root config/scope.json,
+    5. config_dir/scope.example.json, else a deny-all scope (fail closed)."""
+    if scope_override and scope_override.strip():
+        p = Path(scope_override.strip()).expanduser()
+        path = p if p.is_absolute() else (REPO_ROOT / p)
+        return load_scope(path)
     env_scope = os.getenv("NEUROPWN_SCOPE_FILE", "").strip()
     if env_scope:
-        p = Path(env_scope)
+        p = Path(env_scope).expanduser()
         path = p if p.is_absolute() else (REPO_ROOT / p)
         return load_scope(path)
     candidates = [
@@ -57,12 +62,12 @@ def _load_scope_for_cli(config_dir: Path) -> ScopeConfig:
     )
 
 
-def build_manager() -> tuple[ApprovalManager, StateStore]:
+def build_manager(scope_override: str | None = None) -> tuple[ApprovalManager, StateStore]:
     """Instantiate StateStore and ApprovalManager using server env configuration."""
     storage_dir = _resolve_dir("NEUROPWN_STORAGE_DIR", "mcp_server/storage")
     config_dir = _resolve_dir("NEUROPWN_CONFIG_DIR", "mcp_server/config")
     store = StateStore(storage_dir / "state" / "state.db")
-    scope_cfg = _load_scope_for_cli(config_dir)
+    scope_cfg = _load_scope_for_cli(config_dir, scope_override=scope_override)
     return ApprovalManager(store, scope_cfg), store
 
 
@@ -71,6 +76,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="approve.py",
         description="Manage out-of-band human approvals for NeuroPwn MCP Server.",
+    )
+    parser.add_argument(
+        "--scope",
+        dest="scope_file",
+        default=None,
+        help="Explicit scope JSON file path (overrides NEUROPWN_SCOPE_FILE)",
     )
     parser.add_argument(
         "--by",
@@ -82,23 +93,41 @@ def main(argv: list[str] | None = None) -> int:
 
     list_cmd = sub.add_parser("list", help="List approval requests")
     list_cmd.add_argument("--all", action="store_true", help="Include decided and expired records")
+    list_cmd.add_argument(
+        "--scope", dest="sub_scope_file", default=None, help="Explicit scope JSON file"
+    )
 
     show_cmd = sub.add_parser("show", help="Show full details of an approval request")
     show_cmd.add_argument("approval_id", help="Approval ID (e.g., appr-1a2b3c4d)")
+    show_cmd.add_argument(
+        "--scope", dest="sub_scope_file", default=None, help="Explicit scope JSON file"
+    )
 
     appr_cmd = sub.add_parser("approve", help="Approve a pending request")
     appr_cmd.add_argument("approval_id", help="Approval ID")
     appr_cmd.add_argument("--by", dest="sub_decided_by", default=None, help="Approver name")
+    appr_cmd.add_argument("--note", default=None, help="Optional operator approval note")
+    appr_cmd.add_argument(
+        "--scope", dest="sub_scope_file", default=None, help="Explicit scope JSON file"
+    )
 
     deny_cmd = sub.add_parser("deny", help="Deny a pending request")
     deny_cmd.add_argument("approval_id", help="Approval ID")
     deny_cmd.add_argument("--by", dest="sub_decided_by", default=None, help="Approver name")
+    deny_cmd.add_argument("--note", default=None, help="Optional operator denial note")
+    deny_cmd.add_argument(
+        "--scope", dest="sub_scope_file", default=None, help="Explicit scope JSON file"
+    )
 
     args = parser.parse_args(argv)
     decided_by = getattr(args, "sub_decided_by", None) or args.decided_by
+    note = (getattr(args, "note", None) or "").strip()
+    if note:
+        decided_by = f"{decided_by} ({note})"[:120]
+    scope_override = getattr(args, "sub_scope_file", None) or args.scope_file
 
     try:
-        manager, store = build_manager()
+        manager, store = build_manager(scope_override=scope_override)
     except (ScopeConfigError, OSError) as exc:
         print(f"Error: scope configuration unavailable (fail closed): {exc}")
         return 2

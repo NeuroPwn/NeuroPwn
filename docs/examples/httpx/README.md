@@ -1,8 +1,8 @@
-# `run_httpx` Stranger-Test Example (Not Shipped)
+# `run_httpx` Stranger-Test Example (Historical Scratch Reference)
 
 This folder is an isolated scratch dry run proving that a teammate can add a Docker tool by following [docs/adding_new_tool.md](../../adding_new_tool.md) and [docs/templates/](../../templates/) with **zero edits to `mcp_server/core/`**.
 
-`run_httpx` is **not** added to `mcp_server/config/tools.jsonl` or `mcp_server/config/scope.example.json`.
+> **Status note:** `run_httpx` has since been promoted into the shipped manifest (`mcp_server/config/tools.jsonl` and `mcp_server/config/scope.example.json`); this directory is retained as an isolated reference fixture tested by `mcp_server/tests/test_httpx_example.py`.
 
 ## Contract Gap Logged (`urls` array vs single `url`)
 

@@ -5,8 +5,7 @@ import json
 import re
 import time
 import uuid
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from .agent_loader import AgentLoader, AgentSpec
@@ -45,7 +44,11 @@ TOOL_NOISE = {
     "run_sqlmap": "LOUD", "run_dalfox": "LOUD",
 }
 STATE_CHECK_TOOLS = frozenset({"query_findings_db", "get_leads"})
-BLOCKED_HTTP_METHODS = frozenset({"PUT", "DELETE", "PATCH"})
+NON_RECORDED_TOOLS = frozenset({
+    "query_findings_db", "get_leads", "update_lead_status", "delegate_to_agent",
+})
+RAN_TOOL_STATUSES = frozenset({"success", "deduplicated", "tool_failed", "timeout"})
+BLOCKED_HTTP_METHODS = frozenset({"PUT", "DELETE", "PATCH", "POST"})
 
 
 # --------------------------------------------------------------------------- #
@@ -106,6 +109,10 @@ class GlobalState:
         for enriched in envelope.get("enriched_cves") or []:
             if isinstance(enriched, dict):
                 self.vulnerabilities.append(dict(enriched, source_agent=agent_name))
+        if agent_name == "cve_rag_agent" and not envelope.get("enriched_cves"):
+            for legacy in envelope.get("findings") or []:
+                if isinstance(legacy, dict):
+                    self.vulnerabilities.append(dict(legacy, source_agent=agent_name))
         for verdict in envelope.get("verdicts") or []:
             if isinstance(verdict, dict):
                 self.findings.append(dict(verdict, source_agent=agent_name))
@@ -157,25 +164,158 @@ class MemoryBridge:
             self._impl = None
         self._rows: List[Dict[str, Any]] = []
 
-    def record_execution(self, target: str, tool_name: str, result_summary: str,
-                         finding_id: Optional[str] = None, verdict: Optional[str] = None,
-                         cve_rag_data: Optional[Dict[str, Any]] = None,
-                         poc_bundle_path: Optional[str] = None) -> None:
-        row = {"finding_id": finding_id, "tool_name": tool_name, "target": target,
-               "executed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-               "result_summary": result_summary[:500], "verdict": verdict,
-               "cve_rag_data": cve_rag_data, "poc_bundle_path": poc_bundle_path}
+    def record_execution(
+        self,
+        target: str,
+        tool_name: str,
+        result_summary: str,
+        finding_id: Optional[str] = None,
+        verdict: Optional[str] = None,
+        cve_rag_data: Optional[Dict[str, Any]] = None,
+        poc_bundle_path: Optional[str] = None,
+        *,
+        arguments: Optional[Dict[str, Any]] = None,
+        execution_id: Optional[str] = None,
+        tool_status: str = "success",
+        evidence_file: Optional[str] = None,
+        artifacts: Optional[List[Any]] = None,
+        source_agent: str = "orchestrator",
+        cve_year: Optional[int] = None,
+        remediation: Optional[str] = None,
+    ) -> Optional[str]:
+        if tool_status not in RAN_TOOL_STATUSES:
+            return None
+        executed_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        summary = result_summary[:500]
         if self._impl is not None:
-            self._impl.record_execution(**row)
-            return
+            return self._impl.record_execution(
+                target=target,
+                tool_name=tool_name,
+                result_summary=summary,
+                finding_id=finding_id,
+                verdict=verdict,
+                cve_rag_data=cve_rag_data,
+                poc_bundle_path=poc_bundle_path,
+                executed_at=executed_at,
+                arguments=arguments or {},
+                execution_id=execution_id,
+                tool_status=tool_status,
+                evidence_file=evidence_file,
+                artifacts=artifacts,
+                source_agent=source_agent,
+                cve_year=cve_year,
+                remediation=remediation,
+                db_path=self.db_path,
+            )
+        exec_id = execution_id or f"exec-{uuid.uuid4().hex}"
+        row = {
+            "execution_id": exec_id,
+            "finding_id": finding_id,
+            "tool_name": tool_name,
+            "target": target,
+            "executed_at": executed_at,
+            "tool_status": tool_status,
+            "result_summary": summary,
+            "verdict": verdict,
+            "cve_rag_data": cve_rag_data,
+            "poc_bundle_path": poc_bundle_path,
+            "cve_year": cve_year,
+            "remediation": remediation,
+            "source_agent": source_agent,
+        }
         self._rows.append(row)
+        return exec_id
+
+    def upsert_finding(
+        self,
+        target: str,
+        finding_id: str,
+        *,
+        tool_name: str,
+        result_summary: str,
+        source_agent: str,
+        execution_id: Optional[str] = None,
+        verdict: Any = None,
+        cve_rag_data: Any = None,
+        poc_bundle_path: Any = None,
+        cve_year: Any = None,
+        remediation: Any = None,
+    ) -> None:
+        if not finding_id:
+            return
+        if self._impl is not None and hasattr(self._impl, "DatabaseManager"):
+            mgr = self._impl.DatabaseManager(self.db_path)
+            annotations: Dict[str, Any] = {}
+            for k, v in (
+                ("verdict", verdict),
+                ("cve_rag_data", cve_rag_data),
+                ("poc_bundle_path", poc_bundle_path),
+                ("cve_year", cve_year),
+                ("remediation", remediation),
+            ):
+                if v is not None:
+                    annotations[k] = v
+            try:
+                if annotations:
+                    mgr.annotate_finding(finding_id, actor=source_agent, **annotations)
+                    return
+            except Exception:
+                pass
+            try:
+                exec_id = execution_id or mgr.record_execution(
+                    target,
+                    tool_name,
+                    {"finding_id": finding_id},
+                    result_summary[:500],
+                    source_agent=source_agent,
+                )
+                mgr.record_finding(
+                    exec_id,
+                    finding_id=finding_id,
+                    result_summary=result_summary[:500],
+                    verdict=verdict,
+                    cve_rag_data=cve_rag_data,
+                    poc_bundle_path=poc_bundle_path,
+                    cve_year=cve_year,
+                    remediation=remediation,
+                )
+            except Exception:
+                pass
+            return
+
+        for row in self._rows:
+            if row.get("finding_id") == finding_id:
+                if verdict is not None:
+                    row["verdict"] = verdict
+                if cve_rag_data is not None:
+                    row["cve_rag_data"] = cve_rag_data
+                if poc_bundle_path is not None:
+                    row["poc_bundle_path"] = poc_bundle_path
+                if cve_year is not None:
+                    row["cve_year"] = cve_year
+                if remediation is not None:
+                    row["remediation"] = remediation
+                return
+        self.record_execution(
+            target,
+            tool_name,
+            result_summary,
+            finding_id=finding_id,
+            verdict=verdict,
+            cve_rag_data=cve_rag_data,
+            poc_bundle_path=poc_bundle_path,
+            source_agent=source_agent,
+            cve_year=cve_year,
+            remediation=remediation,
+        )
 
     def query_findings(self, target: str, tool_name: Optional[str] = None,
                        finding_ids: Optional[Sequence[str]] = None,
                        since: Optional[str] = None) -> Dict[str, Any]:
         if self._impl is not None:
             return self._impl.query_findings(target, tool_name=tool_name,
-                                             finding_ids=finding_ids, since=since)
+                                             finding_ids=finding_ids, since=since,
+                                             db_path=self.db_path)
         records = [r for r in self._rows if r["target"] == target]
         if tool_name:
             records = [r for r in records if r["tool_name"] == tool_name]
@@ -194,6 +334,7 @@ class LeadBoardBridge:
     """Lead lifecycle per config/internal_tool_schemas.json (open|investigating|killed|reported)."""
 
     def __init__(self, db_path: Any = "data/findings.db"):
+        self.db_path = str(db_path)
         self._impl = None
         try:
             from memory import lead_board  # type: ignore
@@ -203,29 +344,56 @@ class LeadBoardBridge:
             self._impl = None
         self._leads: Dict[str, Dict[str, Any]] = {}
 
-    def add_lead(self, target: str, source_agent: str, summary: str) -> str:
+    def add_lead(
+        self,
+        target: str,
+        source_agent: str,
+        summary: str,
+        *,
+        priority: str = "medium",
+        suggested_agent: Optional[str] = None,
+    ) -> str:
         lead_id = f"LEAD-{uuid.uuid4().hex[:8]}"
         now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        norm_prio = str(priority or "medium").lower()
+        if norm_prio not in ("critical", "high", "medium", "low"):
+            norm_prio = "medium"
         if self._impl is not None:
-            return self._impl.add_lead(target=target, source_agent=source_agent,
-                                       summary=summary, lead_id=lead_id)
-        self._leads[lead_id] = {"lead_id": lead_id, "target": target,
-                                "source_agent": source_agent, "status": "open",
-                                "summary": summary[:300], "created_at": now, "updated_at": now}
+            return self._impl.add_lead(
+                target=target,
+                source_agent=source_agent,
+                summary=summary,
+                lead_id=lead_id,
+                priority=norm_prio,
+                suggested_agent=suggested_agent,
+                db_path=self.db_path,
+            )
+        self._leads[lead_id] = {
+            "lead_id": lead_id,
+            "target": target,
+            "source_agent": source_agent,
+            "status": "open",
+            "summary": summary[:300],
+            "priority": norm_prio,
+            "suggested_agent": suggested_agent,
+            "created_at": now,
+            "updated_at": now,
+        }
         return lead_id
 
     def get_leads(self, target: str, status_filter: Optional[str] = None,
                   max_results: int = 20) -> Dict[str, Any]:
         if self._impl is not None:
             return self._impl.get_leads(target, status_filter=status_filter,
-                                        max_results=max_results)
+                                        max_results=max_results, db_path=self.db_path)
         leads = [l for l in self._leads.values() if l["target"] == target]
         if status_filter:
             leads = [l for l in leads if l["status"] == status_filter]
         return {"status": "success", "leads": leads[:max_results], "errors": []}
 
     def update_lead_status(self, lead_id: str, new_status: str,
-                           reason: Optional[str] = None) -> Dict[str, Any]:
+                           reason: Optional[str] = None,
+                           actor: str = "orchestrator") -> Dict[str, Any]:
         if new_status not in ("investigating", "killed", "reported"):
             return {"status": "error", "lead_id": lead_id,
                     "errors": [f"invalid new_status '{new_status}'"]}
@@ -233,7 +401,9 @@ class LeadBoardBridge:
             return {"status": "error", "lead_id": lead_id,
                     "errors": ["reason is required when new_status is 'killed'"]}
         if self._impl is not None:
-            return self._impl.update_lead_status(lead_id, new_status, reason=reason)
+            return self._impl.update_lead_status(
+                lead_id, new_status, reason=reason, db_path=self.db_path, actor=actor
+            )
         lead = self._leads.get(lead_id)
         if lead is None:
             return {"status": "error", "lead_id": lead_id,
@@ -293,7 +463,7 @@ class ToolGateway:
         allowed = CALLABLE_BY.get(tool)
         if allowed is not None and ctx.agent_name not in allowed:
             return self._error(f"tool '{tool}' is not callable by '{ctx.agent_name}'")
-        if tool not in STATE_CHECK_TOOLS and tool != "delegate_to_agent":
+        if tool not in STATE_CHECK_TOOLS:
             if "query_findings_db" in ctx.allowed_tools and not ctx.state_checked:
                 return self._error(
                     "state check required: call query_findings_db before active tools")
@@ -325,26 +495,30 @@ class ToolGateway:
         if tool == "update_lead_status":
             return self.leads.update_lead_status(
                 str(args.get("lead_id") or ""), str(args.get("new_status") or ""),
-                reason=args.get("reason"))
-        
+                reason=args.get("reason"), actor=ctx.agent_name)
+
         if tool == "cve_rag_search":
             return self._cve_rag_search(args)
-            
+
         # -- Wired Internal Tools (Verification & Reporting) --
         if tool == "capture_poc_bundle":
             try:
                 from verification.poc_bundler import capture_poc_bundle
-                return capture_poc_bundle(args, lambda t, a: self._external(t, a))
+                return self._surface_approval_id(
+                    capture_poc_bundle(args, lambda t, a: self._external(t, a))
+                )
             except Exception as exc:
                 return self._error(f"capture_poc_bundle failed: {exc}")
-                
+
         if tool == "verify_poc_bundle":
             try:
                 from verification.verifier import verify_poc_bundle
-                return verify_poc_bundle(args, lambda t, a: self._external(t, a))
+                return self._surface_approval_id(
+                    verify_poc_bundle(args, lambda t, a: self._external(t, a))
+                )
             except Exception as exc:
                 return self._error(f"verify_poc_bundle failed: {exc}")
-                
+
         if tool == "generate_reports":
             try:
                 from reporting.report_generator import generate_reports
@@ -355,12 +529,41 @@ class ToolGateway:
         return self._external(tool, args)
 
     def _cve_rag_search(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        import os
+
+        call = {"tool": "cve_rag_search", "arguments": dict(args)}
+        rag_mode = os.environ.get("RAG_MODE", "").strip().lower()
+        if rag_mode == "remote":
+            try:
+                from memory.rag import remote_client  # type: ignore
+                return remote_client.execute_tool_call(call, db_path=None)
+            except Exception as exc:
+                return self._error(f"remote cve_rag_search unavailable: {exc}")
+        if rag_mode == "local" or (not rag_mode and os.environ.get("NEUROPWN_RAG_CONFIG")):
+            try:
+                from memory.rag import remote_client  # type: ignore
+                res = remote_client.execute_tool_call(call, db_path=self.cve_db_path)
+                if rag_mode == "local" or res.get("status") != "error":
+                    return res
+            except Exception as exc:
+                if rag_mode == "local":
+                    return self._error(f"local native cve_rag_search unavailable: {exc}")
         try:
             from memory.rag import cve_mcp_tool  # type: ignore
         except Exception as exc:
             return self._error(f"cve_rag_search unavailable: {exc}")
-        call = {"tool": "cve_rag_search", "arguments": dict(args)}
         return cve_mcp_tool.execute_tool_call(call, db_path=self.cve_db_path)
+
+    @staticmethod
+    def _surface_approval_id(result: Dict[str, Any]) -> Dict[str, Any]:
+        if isinstance(result, dict) and result.get("status") == "approval_required":
+            surfaced = dict(result)
+            approval = surfaced.get("approval") or {}
+            approval_id = approval.get("approval_id") if isinstance(approval, dict) else None
+            if approval_id and not surfaced.get("approval_id"):
+                surfaced["approval_id"] = approval_id
+            return surfaced
+        return result
 
     def _external(self, tool: str, args: Dict[str, Any]) -> Dict[str, Any]:
         if self.external_handler is None:
@@ -372,7 +575,17 @@ class ToolGateway:
 
         import asyncio
         if asyncio.iscoroutine(result):
-            result = asyncio.run(result)
+            try:
+                asyncio.get_running_loop()
+                in_loop = True
+            except RuntimeError:
+                in_loop = False
+            if in_loop:
+                import concurrent.futures
+                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                    result = pool.submit(asyncio.run, result).result()
+            else:
+                result = asyncio.run(result)
 
         if not isinstance(result, dict):
             return self._error(
@@ -380,14 +593,7 @@ class ToolGateway:
         # Preserve the MCP response verbatim (CONTRACTS.md section 4) and surface
         # the approval_id clearly on approval_required so the agent can stop and
         # return status 'blocked' with the approval_id in errors.
-        if result.get("status") == "approval_required":
-            surfaced = dict(result)
-            approval = surfaced.get("approval") or {}
-            approval_id = approval.get("approval_id")
-            if approval_id and not surfaced.get("approval_id"):
-                surfaced["approval_id"] = approval_id
-            return surfaced
-        return result
+        return self._surface_approval_id(result)
 
     @staticmethod
     def _error(message: str) -> Dict[str, Any]:
@@ -488,8 +694,28 @@ class Orchestrator:
                         last_approval_id = str(result["approval_id"])
             if obj["tool"] in STATE_CHECK_TOOLS:
                 ctx.state_checked = True
-            self.memory.record_execution(self.state.target, obj["tool"],
-                                         str(result.get("summary") or result.get("status") or ""))
+            if obj["tool"] not in NON_RECORDED_TOOLS and isinstance(result, dict):
+                tool_status = str(result.get("status") or "")
+                if obj["tool"] == "cve_rag_search" and tool_status == "no_data":
+                    tool_status = "success"
+                if tool_status in RAN_TOOL_STATUSES:
+                    summary_str = str(
+                        result.get("summary")
+                        or (result.get("data") or {}).get("summary")
+                        if isinstance(result.get("data"), dict)
+                        else result.get("summary") or tool_status
+                    )
+                    self.memory.record_execution(
+                        self.state.target,
+                        obj["tool"],
+                        summary_str,
+                        arguments=obj.get("arguments") if isinstance(obj.get("arguments"), dict) else {},
+                        execution_id=result.get("execution_id") if isinstance(result.get("execution_id"), str) else None,
+                        tool_status=tool_status,
+                        evidence_file=result.get("evidence_file") if isinstance(result.get("evidence_file"), str) else None,
+                        artifacts=result.get("artifacts") if isinstance(result.get("artifacts"), list) else None,
+                        source_agent=spec.name,
+                    )
             messages.append({"role": "assistant", "content": json.dumps(obj, ensure_ascii=False)})
             messages.append({"role": "user", "content": json.dumps(result, ensure_ascii=False)})
 
@@ -510,6 +736,7 @@ class Orchestrator:
             envelope = {**envelope, "approval_id": last_approval_id}
 
         self.state.ingest(spec.name, envelope)
+        self._persist_envelope_findings(spec.name, envelope)
         self._ingest_leads(spec.name, envelope)
 
         if (allow_feedback and isinstance(envelope.get("action_required"), str)
@@ -517,11 +744,71 @@ class Orchestrator:
             return self._feedback_loop(spec, task, context, envelope)
         return envelope
 
+    def _persist_envelope_findings(self, agent_name: str, envelope: Any) -> None:
+        if not isinstance(envelope, dict):
+            return
+        for raw in envelope.get("raw_findings") or []:
+            if not isinstance(raw, dict) or not isinstance(raw.get("finding_id"), str):
+                continue
+            dp = raw.get("dual_perspective") if isinstance(raw.get("dual_perspective"), dict) else {}
+            remediation = dp.get("remediation") if isinstance(dp.get("remediation"), str) else None
+            self.memory.upsert_finding(
+                self.state.target,
+                raw["finding_id"],
+                tool_name=str(raw.get("tool_used") or agent_name),
+                result_summary=str(raw.get("title") or raw.get("evidence_excerpt") or raw["finding_id"]),
+                source_agent=agent_name,
+                remediation=remediation,
+            )
+        cve_items = list(envelope.get("enriched_cves") or [])
+        if agent_name == "cve_rag_agent" and not cve_items:
+            cve_items = list(envelope.get("findings") or [])
+        for item in cve_items:
+            if not isinstance(item, dict):
+                continue
+            fid = item.get("finding_id")
+            if not isinstance(fid, str) or not fid.strip():
+                continue
+            year = item.get("published_year")
+            cve_year = year if isinstance(year, int) and not isinstance(year, bool) and 1999 <= year <= 9999 else None
+            remediation = item.get("remediation") if isinstance(item.get("remediation"), str) and item.get("remediation").strip() else None
+            self.memory.upsert_finding(
+                self.state.target,
+                fid.strip(),
+                tool_name="cve_rag_search",
+                result_summary=str(item.get("cve_id") or fid),
+                source_agent=agent_name,
+                cve_rag_data=item,
+                cve_year=cve_year,
+                remediation=remediation,
+            )
+        for v in envelope.get("verdicts") or []:
+            if not isinstance(v, dict) or not isinstance(v.get("finding_id"), str):
+                continue
+            verdict_str = v.get("verdict")
+            if verdict_str not in ("PROVEN", "REFUTED", "UNPROVEN", "INCONCLUSIVE"):
+                verdict_str = None
+            bundle_path = v.get("evidence_bundle_path") if isinstance(v.get("evidence_bundle_path"), str) and v.get("evidence_bundle_path").strip() else None
+            self.memory.upsert_finding(
+                self.state.target,
+                v["finding_id"],
+                tool_name="verify_poc_bundle",
+                result_summary=str(v.get("reason") or v["finding_id"]),
+                source_agent=agent_name,
+                verdict=verdict_str,
+                poc_bundle_path=bundle_path,
+            )
+
     def _ingest_leads(self, agent_name: str, envelope: Dict[str, Any]) -> None:
         for lead in envelope.get("leads") or []:
             if isinstance(lead, dict) and (lead.get("title") or lead.get("summary")):
-                self.leads.add_lead(str(lead.get("target") or self.state.target),
-                                    agent_name, str(lead.get("title") or lead.get("summary")))
+                self.leads.add_lead(
+                    str(lead.get("target") or self.state.target),
+                    agent_name,
+                    str(lead.get("title") or lead.get("summary")),
+                    priority=str(lead.get("priority") or "medium"),
+                    suggested_agent=str(lead["suggested_agent"]) if lead.get("suggested_agent") else None,
+                )
 
     # -- action_required feedback loop ----------------------------------- #
 
@@ -568,7 +855,13 @@ class Orchestrator:
         dctx.pop("approve", None)  # never forward approval flags into agents
         dctx.setdefault("lead_ids", [])
         dctx["depth"] = ctx.depth + 1
-        envelope = self.run_agent(self.loader.load(name), task, dctx)
+        spec = self.loader.load(name)
+        envelope = self.run_agent(spec, task, dctx)
+        if envelope.get("status") == "blocked" and self._wants_approval(envelope):
+            approval_id = self._extract_approval_id(envelope)
+            delegation = {"target_agent": name, "task": task, "lead_ids": dctx.get("lead_ids") or []}
+            if self._request_approval(name, delegation, approval_id):
+                envelope = self.run_agent(spec, task, dctx)
         return envelope
 
     def run(self, kickoff_task: Optional[str] = None) -> Dict[str, Any]:
@@ -578,6 +871,8 @@ class Orchestrator:
             "Assess current state and decide the first delegations.")
         status = "complete"
         last_operator: Dict[str, Any] = {}
+        empty_recommend_streak = 0
+        cycle = 0
         for cycle in range(1, self.max_cycles + 1):
             self.state.record("cycle", f"supervisor cycle {cycle}")
             last_operator = self.run_agent(operator, task)
@@ -588,12 +883,32 @@ class Orchestrator:
             for delegation in delegations:
                 results.append(self._execute_delegation(delegation))
             if self.state.phase == "complete":
+                status = "complete"
                 break
-            if not delegations and not last_operator.get("recommended_next_agent"):
-                break
+            next_rec = last_operator.get("recommended_next_agent")
+            if not delegations:
+                op_status = str(last_operator.get("status") or "")
+                if op_status in ("blocked", "error"):
+                    status = op_status
+                    break
+                if not next_rec:
+                    status = "complete" if op_status == "success" else (op_status or "incomplete")
+                    break
+                empty_recommend_streak += 1
+                if empty_recommend_streak >= 2:
+                    status = "incomplete"
+                    break
+            else:
+                empty_recommend_streak = 0
+            rec_hint = (
+                f" Previously recommended next agent: '{next_rec}'."
+                if next_rec and not delegations
+                else ""
+            )
             task = (
                 "Engagement state update. Delegation results from the previous cycle: "
                 + json.dumps(results, ensure_ascii=False, default=str)[:6000]
+                + rec_hint
                 + " Decide the next delegations or finish with phase 'complete'."
             )
         else:
@@ -602,7 +917,7 @@ class Orchestrator:
             "engagement": self.state.scope.get("engagement", "neuropwn"),
             "target": self.state.target,
             "status": status,
-            "cycles": min(cycle, self.max_cycles),
+            "cycles": min(max(1, cycle), self.max_cycles),
             "phase": self.state.phase,
             "operator_final": last_operator,
             "state_summary": self.state.summary(),
@@ -616,7 +931,11 @@ class Orchestrator:
                    "recommended_next_agent": None, "errors": [f"unknown agent '{name}'"]}
             return env
         spec = self.loader.load(name)
-        ctx = {"lead_ids": delegation.get("lead_ids") or [], "depth": 1}
+        ctx: Dict[str, Any] = {"lead_ids": delegation.get("lead_ids") or [], "depth": 1}
+        if isinstance(delegation.get("context"), dict):
+            for k, v in delegation["context"].items():
+                if k != "approve":
+                    ctx.setdefault(k, v)
         envelope = self.run_agent(spec, str(delegation.get("task") or ""), ctx)
         if envelope.get("status") == "blocked" and self._wants_approval(envelope):
             approval_id = self._extract_approval_id(envelope)
@@ -627,8 +946,10 @@ class Orchestrator:
                 envelope = self.run_agent(spec, str(delegation.get("task") or ""), ctx)
         return envelope
 
-    @staticmethod
-    def _wants_approval(envelope: Dict[str, Any]) -> bool:
+    @classmethod
+    def _wants_approval(cls, envelope: Dict[str, Any]) -> bool:
+        if cls._extract_approval_id(envelope) is not None:
+            return True
         return any("approv" in str(e).lower() for e in envelope.get("errors") or [])
 
     @staticmethod

@@ -18,3 +18,22 @@ mcp_server/storage/state/*
 !mcp_server/storage/evidence/.gitkeep
 !mcp_server/storage/audit_logs/.gitkeep
 !mcp_server/storage/state/.gitkeep
+
+# Runtime orchestrator, verification, reporting, and RAG artifacts
+data/findings.db
+data/findings.db-wal
+data/findings.db-shm
+data/evidence/*
+!data/evidence/.gitkeep
+data/reports/*
+!data/reports/.gitkeep
+data/raw/
+data/databases/
+data/indexes/
+data/processed/
+models/
+.publication-locks/
+*.db-wal
+*.db-shm
+*.sqlite-wal
+*.sqlite-shm

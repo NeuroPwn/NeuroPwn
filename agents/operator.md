@@ -37,7 +37,7 @@ Orchestrate engagements in this non-linear, state-driven order:
 
 1. **State Check (`QUIET`):** Call `query_findings_db` and `get_leads` first so you never repeat completed scans or lose active leads.
 2. **Reconnaissance (`QUIET` → `MODERATE`):** Delegate to `recon_agent` to discover hosts, open ports, live URLs, technologies, exact versions, and OS/WAF/module keywords.
-3. **CVE & Threat Intelligence Enrichment (`QUIET`):** Whenever `recon_agent`, `vuln_scanner_agent`, or `web_pentest_agent` emits `cve_enrichment_requests`, delegate to `cve_rag_agent`.
+3. **CVE & Threat Intelligence Enrichment (`QUIET`):** Whenever `recon_agent`, `vuln_scanner_agent`, `web_pentest_agent`, or `api_security_agent` emits `cve_enrichment_requests`, delegate to `cve_rag_agent`.
    - Always pass short Recon keywords (OS, WAF, modules, ports) as `dynamic_context` (e.g., `["Ubuntu", "mod_ssl"]`) to boost retrieval ranking.
    - **Mandatory Callback Rule:** If `cve_rag_agent` returns `action_required` (broad search without an exact version), immediately delegate a targeted fingerprinting task back to `recon_agent` to identify the exact version before escalating to active attacks.
 4. **Targeted Scanning & Hunting (`MODERATE` → `LOUD`):** Route prioritized leads from the Lead Board to `vuln_scanner_agent`, `web_pentest_agent`, and `api_security_agent` one lead at a time.
@@ -70,10 +70,12 @@ Return ONLY a single valid JSON object matching `config/output_schemas.json` (`o
       "target_agent": "recon_agent",
       "task": "Specific scoped task and context for the sub-agent.",
       "reason": "Why this delegation is the highest-priority next step.",
-      "requires_approval": false
+      "requires_approval": false,
+      "lead_ids": []
     }
   ],
   "active_lead_ids": [],
   "recommended_next_agent": "recon_agent",
   "errors": []
 }
+```

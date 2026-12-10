@@ -31,15 +31,23 @@ _HEADER_LINE_RE = re.compile(
     r"[A-Za-z0-9-]*(?:token|secret|key|pass)[A-Za-z0-9-]*"
     r")\s*:\s*)(.+)$"
 )
+_SENSITIVE_FIELD_RE_FRAGMENT = (
+    r"password|passwd|secret|token|api[_-]?key|"
+    r"access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|"
+    r"session[_-]?token|session[_-]?id|client[_-]?secret|private[_-]?key|secret[_-]?key|"
+    r"x[_-]api[_-]key|x[_-]auth[_-]token|"
+    r"authorization|cookie|set-cookie|proxy-authorization"
+)
 _BEARER_RE = re.compile(r"(?i)\b(Bearer\s+)(?!\[REDACTED\])([^\s,;\"']+)")
+_URL_USERINFO_RE = re.compile(
+    r"(https?://[^/\s:@\"']+:)(?!\[REDACTED\])([^/\s@\"']+)(@)"
+)
 _KV_SECRET_RE = re.compile(
-    r"(?i)\b(password|passwd|secret|token|api_key|apikey|x-api-key|"
-    r"authorization|cookie|set-cookie|proxy-authorization)"
+    rf"(?i)\b({_SENSITIVE_FIELD_RE_FRAGMENT})"
     r"(\s*[=:]\s*)(?!\[REDACTED\])(\"[^\"]*\"|'[^']*'|[^\s;,&]+)"
 )
 _JSON_KV_SECRET_RE = re.compile(
-    r"(?i)([\"'])(password|passwd|secret|token|api_key|apikey|x-api-key|"
-    r"authorization|cookie|set-cookie|proxy-authorization)\1(\s*:\s*)([\"'])"
+    rf"(?i)([\"'])({_SENSITIVE_FIELD_RE_FRAGMENT})\1(\s*:\s*)([\"'])"
     r"(?!\[REDACTED\])([^\"']+)\4"
 )
 _JWT_RE = re.compile(
@@ -48,7 +56,7 @@ _JWT_RE = re.compile(
 
 
 def redact_text(value: str | bytes) -> str:
-    """Redact credentials, headers, Bearer tokens, key=value secrets, and JWTs."""
+    """Redact credentials, headers, Bearer tokens, URL userinfo, key=value secrets, and JWTs."""
     if isinstance(value, bytes):
         text = value.decode("utf-8", errors="replace")
     elif isinstance(value, str):
@@ -58,6 +66,7 @@ def redact_text(value: str | bytes) -> str:
 
     text = _HEADER_LINE_RE.sub(lambda m: f"{m.group(1)}{REDACTED}", text)
     text = _BEARER_RE.sub(lambda m: f"{m.group(1)}{REDACTED}", text)
+    text = _URL_USERINFO_RE.sub(lambda m: f"{m.group(1)}{REDACTED}{m.group(3)}", text)
     text = _JSON_KV_SECRET_RE.sub(
         lambda m: (
             f"{m.group(1)}{m.group(2)}{m.group(1)}{m.group(3)}"

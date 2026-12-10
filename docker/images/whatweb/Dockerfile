@@ -4,7 +4,9 @@ RUN apk add --no-cache ruby ruby-json ruby-nokogiri git ca-certificates \
  && update-ca-certificates \
  && git clone --depth 1 --branch v0.5.5 https://github.com/urbanadventurer/WhatWeb.git /opt/whatweb \
  && rm -rf /opt/whatweb/.git \
- && ln -s /opt/whatweb/whatweb /usr/local/bin/whatweb
+ && find /opt/whatweb -type f \( -name '*.rb' -o -name 'whatweb' \) -exec sed -i 's/File\.exists?/File.exist?/g; s/Dir\.exists?/Dir.exist?/g' {} + \
+ && printf '%s\n' '#!/bin/sh' 'exec /opt/whatweb/whatweb -q --follow-redirect=never "$@"' > /usr/local/bin/whatweb \
+ && chmod 0755 /usr/local/bin/whatweb
 RUN addgroup -g 10001 -S neuropwn && adduser -D -H -u 10001 -G neuropwn -S neuropwn
 USER 10001:10001
 WORKDIR /tmp

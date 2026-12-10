@@ -485,6 +485,8 @@
         },
         "filter_codes": {
           "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
           "uniqueItems": true,
           "default": [
             404
@@ -501,11 +503,13 @@
         },
         "filter_size": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 1000000
         },
         "filter_words": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 1000000
         },
         "auto_calibrate": {
           "type": "boolean",
@@ -630,17 +634,28 @@
       "allOf": [
         {
           "if": {
-            "properties": {
-              "method": {
-                "enum": [
-                  "GET",
-                  "HEAD",
-                  "OPTIONS"
+            "anyOf": [
+              {
+                "not": {
+                  "required": [
+                    "method"
+                  ]
+                }
+              },
+              {
+                "properties": {
+                  "method": {
+                    "enum": [
+                      "GET",
+                      "HEAD",
+                      "OPTIONS"
+                    ]
+                  }
+                },
+                "required": [
+                  "method"
                 ]
               }
-            },
-            "required": [
-              "method"
             ]
           },
           "then": {
@@ -696,13 +711,24 @@
       "allOf": [
         {
           "if": {
-            "properties": {
-              "method": {
-                "const": "GET"
+            "anyOf": [
+              {
+                "not": {
+                  "required": [
+                    "method"
+                  ]
+                }
+              },
+              {
+                "properties": {
+                  "method": {
+                    "const": "GET"
+                  }
+                },
+                "required": [
+                  "method"
+                ]
               }
-            },
-            "required": [
-              "method"
             ]
           },
           "then": {
@@ -772,13 +798,14 @@
       "properties": {
         "token": {
           "type": "string",
-          "maxLength": 8000,
+          "maxLength": 4096,
           "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*$",
           "description": "The JWT to analyze OFFLINE. Treated as a secret: redacted in logs and evidence."
         },
         "checks": {
           "type": "array",
           "minItems": 1,
+          "maxItems": 4,
           "uniqueItems": true,
           "default": [
             "alg_none",

@@ -19,7 +19,7 @@ RUN apk add --no-cache python3=3.12.16-r0 git=2.47.3-r0 ca-certificates=20261020
 '    *) set -- "$@" "$arg" ;;' \
 '  esac' \
 'done' \
-'exec /usr/bin/python3 /opt/sqlmap/sqlmap.py "$@"' > /usr/local/bin/sqlmap && chmod 0755 /usr/local/bin/sqlmap
+'exec /usr/bin/python3 /opt/sqlmap/sqlmap.py --ignore-redirects "$@"' > /usr/local/bin/sqlmap && chmod 0755 /usr/local/bin/sqlmap
 RUN addgroup -g 10001 -S neuropwn && adduser -D -H -u 10001 -G neuropwn -S neuropwn
 USER 10001:10001
 WORKDIR /tmp

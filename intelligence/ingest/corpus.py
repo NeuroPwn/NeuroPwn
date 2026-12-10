@@ -60,7 +60,7 @@ def _checkpoint_json(path: Path, value: Any) -> None:
 def _merge_duplicate_provenance(root: Path, dataset: Path, plan_path: Path, knowledge: Path, tracker: StagingBudgetTracker) -> None:
     """Keep every deduplicated record's attribution and upstream identity."""
     _require_owned_candidate(root, knowledge)
-    registry = Registry(root/'sources.yaml')
+    registry = Registry(root/'sources.yaml' if (root/'sources.yaml').exists() else None)
     with sqlite3.connect(plan_path) as plan:
         if plan.execute("SELECT 1 FROM completed WHERE file='duplicate_provenance'").fetchone():
             return
@@ -105,7 +105,7 @@ def _fit_final_payload(root: Path, plan_path: Path, knowledge: Path, tracker: St
     """
     _require_owned_candidate(root, knowledge)
     inventory_path=root/'reports/final-sprint/corpus-inventory.json'
-    inventory=json.loads(inventory_path.read_text())
+    inventory=json.loads(inventory_path.read_text(encoding='utf-8'))
     with sqlite3.connect(plan_path) as plan:
         mandatory={r[0] for r in plan.execute("SELECT DISTINCT source_id FROM docs WHERE origin LIKE 'baseline:%'")}
         with connect(knowledge) as db:

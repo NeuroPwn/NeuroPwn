@@ -160,6 +160,8 @@ def render_mock_fixture(output_format: str) -> str:
         payload: dict[str, Any] = {"data": {"lines": ["sample output line"], "line_count": 1}}
     elif output_format == "json":
         payload = {"data": {"ok": True, "items": []}}
+    elif output_format == "xml":
+        payload = {"data": {"hosts": [], "summary": {"hosts_up": 0, "open_ports": 0}}}
     else:
         payload = {
             "data": {
@@ -301,7 +303,18 @@ def scaffold_tool(
     if register:
         tools_jsonl = config_dir / "tools.jsonl"
         existing = tools_jsonl.read_text(encoding="utf-8") if tools_jsonl.exists() else ""
-        if f'"name":"{tool_name}"' in existing:
+        existing_names: set[str] = set()
+        for ln in existing.splitlines():
+            stripped = ln.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            try:
+                obj = json.loads(stripped)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict) and isinstance(obj.get("name"), str):
+                existing_names.add(obj["name"])
+        if tool_name in existing_names or f'"name":"{tool_name}"' in existing:
             raise FileExistsError(f"{tool_name} is already registered in {tools_jsonl}")
         prefix = "" if (not existing or existing.endswith("\n")) else "\n"
         tools_jsonl.write_text(existing + prefix + manifest_line + "\n", encoding="utf-8")

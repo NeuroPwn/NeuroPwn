@@ -219,7 +219,7 @@ class OrchestratorMCPBridge:
         tool: str,
         arguments: Mapping[str, Any] | None = None,
         *,
-        timeout: float = 300.0,
+        timeout: float = 960.0,
     ) -> dict[str, Any]:
         """Execute one tool call over the persistent stdio session and return JSON dict."""
         client, loop = self._ensure_connected()

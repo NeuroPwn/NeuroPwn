@@ -186,20 +186,43 @@ def parse_target(raw_target: str) -> Dict[str, Any]:
         return result
 
     cve_m = CVE_RE.search(raw)
-    if cve_m and len(CVE_RE.findall(raw)) == 1 and raw.upper().startswith("CVE-"):
-        result["is_cve_lookup"] = True
-        result["cve_id"] = cve_m.group(0).upper()
-        result["query"] = result["cve_id"]
-        result["canonical"] = result["cve_id"]
-        return result
+    if cve_m and len(CVE_RE.findall(raw)) == 1:
+        cve_upper = cve_m.group(0).upper()
+        remainder = (raw[: cve_m.start()] + " " + raw[cve_m.end() :]).strip()
+        rem_tokens = [
+            re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", t)
+            for t in re.split(r"\s+", remainder)
+            if t.strip()
+        ]
+        lookup_noise = _NOISE_WORDS | {
+            "lookup", "check", "search", "find", "query", "cve", "details", "info", "about",
+        }
+        meaningful_rem = [t for t in rem_tokens if t and t.lower() not in lookup_noise]
+        if raw.upper().startswith("CVE-") or not meaningful_rem:
+            result["is_cve_lookup"] = True
+            result["cve_id"] = cve_upper
+            result["query"] = cve_upper
+            result["canonical"] = cve_upper
+            return result
+        # A technology name accompanies the CVE ID (e.g. "Apache CVE-2021-41773"):
+        # strip the CVE token before version extraction so the CVE year isn't parsed as a version.
+        ver_m = VERSION_RE.search(remainder)
+        version = ver_m.group(0) if ver_m else ""
+        result["version"] = version
+        result["cve_id"] = cve_upper
+        product_part = (
+            remainder[: ver_m.start()] + " " + remainder[ver_m.end() :]
+            if ver_m
+            else remainder
+        )
+    else:
+        ver_m = VERSION_RE.search(raw)
+        version = ver_m.group(0) if ver_m else ""
+        result["version"] = version
 
-    ver_m = VERSION_RE.search(raw)
-    version = ver_m.group(0) if ver_m else ""
-    result["version"] = version
-
-    product_part = raw
-    if ver_m:
-        product_part = raw[: ver_m.start()] + " " + raw[ver_m.end():]
+        product_part = raw
+        if ver_m:
+            product_part = raw[: ver_m.start()] + " " + raw[ver_m.end():]
     words = []
     for tok in re.split(r"\s+", product_part):
         tok = re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", tok)
@@ -221,7 +244,7 @@ def parse_target(raw_target: str) -> Dict[str, Any]:
     probe = " ".join(words).lower()
     canonical, alias_key = "", ""
     for key in sorted(TECH_ALIASES, key=len, reverse=True):
-        if key in probe:
+        if re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", probe):
             canonical = TECH_ALIASES[key]
             alias_key = key
             break
@@ -243,6 +266,8 @@ def parse_target(raw_target: str) -> Dict[str, Any]:
     query_bits = [result["canonical"]]
     if version:
         query_bits.append(version)
+    if result.get("cve_id"):
+        query_bits.append(str(result["cve_id"]))
     query_bits.extend(context_tokens)
     result["query"] = " ".join(query_bits).lower()
     return result
@@ -429,6 +454,10 @@ def plan_tool_call(parsed: Dict[str, Any], options: Optional[Dict[str, Any]] = N
         s = str(item).strip()
         if s and s not in merged_context and len(s) <= MAX_CONTEXT_ITEM_LEN:
             merged_context.append(s)
+    raw_mr = options.get("max_results")
+    max_results_val = DEFAULT_MAX_RESULTS if raw_mr is None else int(raw_mr)
+    raw_ie = options.get("include_exploits")
+    include_exploits_val = True if raw_ie is None else bool(raw_ie)
     return {
         "tool": TOOL_NAME,
         "arguments": {
@@ -436,8 +465,8 @@ def plan_tool_call(parsed: Dict[str, Any], options: Optional[Dict[str, Any]] = N
             "version": parsed.get("version", ""),
             "query": parsed.get("query", ""),
             "dynamic_context": merged_context[:MAX_CONTEXT_ITEMS],
-            "max_results": int(options.get("max_results", DEFAULT_MAX_RESULTS)),
-            "include_exploits": bool(options.get("include_exploits", True)),
+            "max_results": max_results_val,
+            "include_exploits": include_exploits_val,
         },
     }
 

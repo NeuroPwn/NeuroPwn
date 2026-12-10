@@ -3,13 +3,18 @@
 import argparse
 import hashlib
 import json
-import msvcrt
 import os
 import re
 import sys
 import threading
 import time
 from pathlib import Path, PurePosixPath
+
+try:
+    import msvcrt
+except ImportError:  # pragma: no cover - POSIX hosts
+    msvcrt = None  # type: ignore[assignment]
+    import fcntl
 
 
 class SourceManifestError(RuntimeError):
@@ -112,7 +117,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--binding", required=True)
     args = parser.parse_args()
-    binding = json.loads(Path(args.binding).read_text())
+    binding = json.loads(Path(args.binding).read_text(encoding="utf-8"))
     root = Path(binding["delivery_root"]).resolve()
     overlay = Path(__file__).resolve().parent
     source_verification = verify_source_manifest(
@@ -125,7 +130,10 @@ def main():
     lock = (state / "host.lock").open("a+b")
     lock.seek(0)
     try:
-        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        if msvcrt is not None:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         print("Host already running for this binding.", file=sys.stderr)
         return 2
@@ -140,7 +148,7 @@ def main():
     ):
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise RuntimeError("Host binding changed; review required")
-    config = json.loads((root / "config/runtime.json").read_text())
+    config = json.loads((root / "config/runtime.json").read_text(encoding="utf-8"))
     runtime = Path(config["runtime_root"])
     if not runtime.is_absolute():
         runtime = (root / "config" / runtime).resolve()
@@ -214,14 +222,14 @@ def main():
         "host": "127.0.0.1",
         "port": binding["port"],
     }
-    (state / "process.json").write_text(json.dumps(record, indent=2))
+    (state / "process.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
 
     def monitor():
         recorded = False
         while not server.should_exit:
             try:
                 if (
-                    json.loads((state / "stop.json").read_text()).get("pid")
+                    json.loads((state / "stop.json").read_text(encoding="utf-8")).get("pid")
                     == os.getpid()
                 ):
                     server.should_exit = True
@@ -268,7 +276,8 @@ def main():
                                 "source_manifest": source_verification,
                             },
                             indent=2,
-                        )
+                        ),
+                        encoding="utf-8",
                     )
                     recorded = True
                 except Exception:
@@ -291,13 +300,18 @@ def main():
                     "graceful_shutdown": True,
                 },
                 indent=2,
-            )
+            ),
+            encoding="utf-8",
         )
         (state / "stopped.json").write_text(
-            json.dumps({"pid": os.getpid(), "stopped": True})
+            json.dumps({"pid": os.getpid(), "stopped": True}),
+            encoding="utf-8",
         )
         lock.seek(0)
-        msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        if msvcrt is not None:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
         lock.close()
     return 0
 

@@ -272,15 +272,18 @@ def test_no_dos_rate_bounds_and_blocks(tmp_path: Path) -> None:
     assert effective_rate(unbounded) == 10_000
 
     store = StateStore(tmp_path / "state.db", clock=lambda: _FIXED_POLICY_NOW)
-    pm_on = PolicyManager(bounded, _policies(), store)
-    # Safe bounds are allowed; disabling or exceeding them is blocked.
-    pm_on.check_no_dos_rate(1)
-    pm_on.check_no_dos_rate(NO_DOS_MAX_RATE_RPS)
-    for bad_rate in (0, -1, NO_DOS_MAX_RATE_RPS + 1, 10_000):
-        with pytest.raises(PolicyDenied) as exc_info:
-            pm_on.check_no_dos_rate(bad_rate)
-        assert exc_info.value.code == ErrorCode.POLICY_DENIED
+    try:
+        pm_on = PolicyManager(bounded, _policies(), store)
+        # Safe bounds are allowed; disabling or exceeding them is blocked.
+        pm_on.check_no_dos_rate(1)
+        pm_on.check_no_dos_rate(NO_DOS_MAX_RATE_RPS)
+        for bad_rate in (0, -1, NO_DOS_MAX_RATE_RPS + 1, 10_000):
+            with pytest.raises(PolicyDenied) as exc_info:
+                pm_on.check_no_dos_rate(bad_rate)
+            assert exc_info.value.code == ErrorCode.POLICY_DENIED
 
-    # With no_dos disabled the guard does not apply.
-    pm_off = PolicyManager(unbounded, _policies(), store)
-    pm_off.check_no_dos_rate(10_000)
+        # With no_dos disabled the guard does not apply.
+        pm_off = PolicyManager(unbounded, _policies(), store)
+        pm_off.check_no_dos_rate(10_000)
+    finally:
+        store.close()

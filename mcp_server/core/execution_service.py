@@ -604,14 +604,16 @@ class ExecutionService:
                     artifacts_list.append(art)
             collected_out = out_dir or self.artifacts.existing_out_dir(engagement_id, execution_id)
             if collected_out is not None:
-                artifacts_list.extend(
-                    self.artifacts.collect_out_files(
-                        engagement_id,
-                        execution_id,
-                        collected_out,
-                        max_bytes=max_ev_bytes,
-                    )
-                )
+                seen_paths = {art.path for art in artifacts_list}
+                for out_art in self.artifacts.collect_out_files(
+                    engagement_id,
+                    execution_id,
+                    collected_out,
+                    max_bytes=max_ev_bytes,
+                ):
+                    if out_art.path not in seen_paths:
+                        artifacts_list.append(out_art)
+                        seen_paths.add(out_art.path)
 
             if exec_output.error is not None:
                 raise PipelineStop(
