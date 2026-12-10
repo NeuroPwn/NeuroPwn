@@ -6,7 +6,7 @@ import ipaddress
 import re
 import socket
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network
 from typing import Any, Literal
@@ -28,6 +28,47 @@ HOSTNAME_LABEL_RE = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 PORT_ITEM_RE = re.compile(r"^(\d{1,5})(?:-(\d{1,5}))?$")
 OCTET_RE = re.compile(r"^(0|[1-9]\d{0,2})$")
 NUMERIC_OR_HEX_LABEL_RE = re.compile(r"^(\d+|0[xX][0-9a-fA-F]+)$")
+
+# ARTEX sandbox/never.go parity: non-routable / metadata / unspecified ranges
+# that must never be reachable even via CIDR rules, NAT64, or 6to4 tunneling.
+_NEVER_ALLOW_NETS: tuple[IPNet, ...] = tuple(
+    ipaddress.ip_network(cidr)
+    for cidr in (
+        "0.0.0.0/8",
+        "169.254.0.0/16",
+        "168.63.129.16/32",
+        "100.100.100.200/32",
+        "::/128",
+        "fe80::/10",
+        "fd00:ec2::254/128",
+        "fd20:ce::254/128",
+    )
+)
+_RESTRICTED_SPECIAL_NETS: tuple[IPNet, ...] = tuple(
+    ipaddress.ip_network(cidr)
+    for cidr in (
+        "100.64.0.0/10",
+        "198.18.0.0/15",
+        "192.0.0.0/24",
+        "240.0.0.0/4",
+    )
+)
+_NAT64_NETS: tuple[IPv6Network, ...] = (
+    ipaddress.IPv6Network("64:ff9b::/96"),
+    ipaddress.IPv6Network("64:ff9b:1::/48"),
+)
+_SIXTO4_NET = ipaddress.IPv6Network("2002::/16")
+
+
+def _embedded_ipv4(ip: IPAddr) -> IPv4Address | None:
+    """Extract embedded IPv4 from NAT64 (64:ff9b::/96, 64:ff9b:1::/48) or 6to4 (2002::/16)."""
+    if not isinstance(ip, IPv6Address):
+        return None
+    if any(ip in net for net in _NAT64_NETS):
+        return IPv4Address(ip.packed[12:16])
+    if ip in _SIXTO4_NET:
+        return IPv4Address(ip.packed[2:6])
+    return None
 
 
 @dataclass(frozen=True)
@@ -421,10 +462,47 @@ class ScopeChecker:
                         )
         return _normalize_port_ranges(requested)
 
-    def _ip_in_nets(self, ip: IPAddr, nets: list[IPNet]) -> bool:
+    def _ip_in_nets(self, ip: IPAddr, nets: Sequence[IPNet] | tuple[IPNet, ...]) -> bool:
         return any(ip.version == net.version and ip in net for net in nets)
 
+    def _check_never_allowed(self, ip: IPAddr) -> None:
+        if (
+            self._ip_in_nets(ip, _NEVER_ALLOW_NETS)
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_unspecified
+        ):
+            raise ScopeDenied(
+                ErrorCode.SCOPE_DENIED,
+                f"Target/resolved IP '{ip}' falls in a permanently blocked range "
+                "(metadata/link-local/unspecified/multicast).",
+            )
+        embedded = _embedded_ipv4(ip)
+        if embedded is not None:
+            if (
+                self._ip_in_nets(embedded, _NEVER_ALLOW_NETS)
+                or self._ip_in_nets(embedded, _RESTRICTED_SPECIAL_NETS)
+                or embedded.is_link_local
+                or embedded.is_multicast
+                or embedded.is_unspecified
+                or embedded.is_loopback
+                or embedded.is_private
+                or embedded.is_reserved
+                or not embedded.is_global
+            ):
+                raise ScopeDenied(
+                    ErrorCode.SCOPE_DENIED,
+                    f"IPv6 transition address '{ip}' embeds non-public IPv4 '{embedded}'.",
+                )
+
     def _check_direct_ip(self, ip: IPAddr) -> None:
+        self._check_never_allowed(ip)
+        embedded = _embedded_ipv4(ip)
+        if embedded is not None and self._ip_in_nets(embedded, self._excl_nets):
+            raise ScopeDenied(
+                ErrorCode.SCOPE_DENIED,
+                f"IPv6 transition address '{ip}' embeds excluded IPv4 '{embedded}'.",
+            )
         if self._ip_in_nets(ip, self._excl_nets):
             raise ScopeDenied(
                 ErrorCode.SCOPE_DENIED,
@@ -438,6 +516,13 @@ class ScopeChecker:
         self._check_special_use_ip(ip, explicitly_allowed=True)
 
     def _check_resolved_ip(self, ip: IPAddr) -> None:
+        self._check_never_allowed(ip)
+        embedded = _embedded_ipv4(ip)
+        if embedded is not None and self._ip_in_nets(embedded, self._excl_nets):
+            raise ScopeDenied(
+                ErrorCode.SCOPE_DENIED,
+                f"Resolved IPv6 transition address '{ip}' embeds excluded IPv4 '{embedded}'.",
+            )
         if self._ip_in_nets(ip, self._excl_nets):
             raise ScopeDenied(
                 ErrorCode.SCOPE_DENIED,
@@ -445,17 +530,26 @@ class ScopeChecker:
             )
         explicitly_allowed = self._ip_in_nets(ip, self._allow_nets)
         if explicitly_allowed:
+            if embedded is not None:
+                self._check_special_use_ip(embedded, explicitly_allowed=self._ip_in_nets(embedded, self._allow_nets))
             return
         self._check_special_use_ip(ip, explicitly_allowed=False)
 
     def _check_special_use_ip(self, ip: IPAddr, *, explicitly_allowed: bool) -> None:
+        self._check_never_allowed(ip)
+        embedded = _embedded_ipv4(ip)
+        if embedded is not None:
+            self._check_special_use_ip(
+                embedded,
+                explicitly_allowed=explicitly_allowed and self._ip_in_nets(embedded, self._allow_nets),
+            )
         if explicitly_allowed:
             return
-        if ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+        if ip.is_reserved or self._ip_in_nets(ip, _RESTRICTED_SPECIAL_NETS):
             raise ScopeDenied(
                 ErrorCode.SCOPE_DENIED,
                 f"Resolved IP '{ip}' falls in a restricted special-use range "
-                "(link-local/multicast/reserved).",
+                "(CGNAT/benchmarking/reserved).",
             )
         if (ip.is_private or ip.is_loopback) and not self.scope_cfg.allow_private_ips:
             raise ScopeDenied(
@@ -465,6 +559,12 @@ class ScopeChecker:
             )
 
     def _check_cidr(self, target_net: IPNet) -> None:
+        for never_net in _NEVER_ALLOW_NETS:
+            if target_net.version == never_net.version and target_net.overlaps(never_net):
+                raise ScopeDenied(
+                    ErrorCode.SCOPE_DENIED,
+                    "Target CIDR overlaps a permanently blocked special-use network.",
+                )
         for excl_net in self._excl_nets:
             if target_net.version == excl_net.version and target_net.overlaps(excl_net):
                 raise ScopeDenied(

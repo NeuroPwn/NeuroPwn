@@ -18,3 +18,12 @@ mcp_server/storage/state/*
 !mcp_server/storage/evidence/.gitkeep
 !mcp_server/storage/audit_logs/.gitkeep
 !mcp_server/storage/state/.gitkeep
+
+# Local runtime findings DB, evidence bundles, and generated reports
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/evidence/*
+data/reports/*
+!data/evidence/.gitkeep
+!data/reports/.gitkeep

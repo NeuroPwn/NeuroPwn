@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+
+_LOGGER = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SCHEMA_PATH = PROJECT_ROOT / "config" / "output_schemas.json"
@@ -232,6 +236,7 @@ class LLMClient:
         self.schemas = schema_registry or SchemaRegistry()
         self.transport = transport
         self._mock_queue: List[Any] = list(mock_responses or [])
+        self.last_warnings: List[str] = []
 
     # -- low-level completion -------------------------------------------- #
 
@@ -260,6 +265,9 @@ class LLMClient:
 
     def _http(self, system_prompt: str, messages: List[Dict[str, str]],
               temperature: float, json_mode: bool) -> Tuple[str, Dict[str, Any]]:
+        parsed_url = urllib.parse.urlsplit(self.base_url)
+        if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
+            raise LLMError(f"invalid NEUROPWN_LLM_BASE_URL scheme or host: {self.base_url!r}")
         body: Dict[str, Any] = {
             "model": self.model,
             "temperature": temperature,
@@ -353,7 +361,10 @@ class LLMClient:
             return ["final answer must carry a string 'agent' key"]
         if agent != schema_key:
             return [f"final answer 'agent' is '{agent}' but this agent's schema is '{schema_key}'"]
-        errors, _warnings = self.schemas.validate(schema_key, obj)
+        errors, warnings = self.schemas.validate(schema_key, obj)
+        self.last_warnings = list(warnings)
+        for warning in warnings:
+            _LOGGER.warning("schema warning (%s): %s", schema_key, warning)
         return errors
 
 

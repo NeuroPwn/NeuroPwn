@@ -1,0 +1,4 @@
+{
+  "schema_version": 1,
+  "note": "NeuroPwn default configuration placeholder; active scope lives in config/scope.json and MCP policies in mcp_server/config/policies.json."
+}

@@ -47,7 +47,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
+import shlex
+import stat
 import sys
 import time
 import uuid
@@ -91,6 +94,31 @@ _REDACT_BODY_FIELD_PATTERN = re.compile(
 )
 
 REDACTED_PLACEHOLDER = "[REDACTED]"
+_SAFE_FINDING_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def validate_finding_id(finding_id: Any) -> str:
+    """Validate finding_id as a safe single-segment identifier (no traversal or separators)."""
+    if not isinstance(finding_id, str) or not _SAFE_FINDING_ID_RE.match(finding_id) or ".." in finding_id:
+        raise ValueError("invalid finding_id: must be 1-64 safe characters without '..' or path separators")
+    return finding_id
+
+
+def _is_symlink_path(path: Path) -> bool:
+    try:
+        return stat.S_ISLNK(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def ensure_no_symlinks_to(anchor: Path, target_path: Path) -> None:
+    """Reject any symlink along target_path under anchor (defense against symlink escapes)."""
+    cur = anchor
+    rel = target_path.relative_to(anchor)
+    for part in rel.parts:
+        cur = cur / part
+        if _is_symlink_path(cur):
+            raise ValueError(f"unsafe symlink in evidence path: {cur}")
 
 
 # ---------------------------------------------------------------------------
@@ -148,10 +176,17 @@ class MockToolCaller:
             "status": "success",
             "success": True,
             "data": {
+                "request_summary": {
+                    "method": str(arguments.get("method") or "GET").upper(),
+                    "url": str(arguments.get("url") or ""),
+                },
                 "status_code": self.canned_status_code,
-                "headers": {"Content-Type": "application/json", "Set-Cookie": "session=abc123; HttpOnly"},
-                "body": self.canned_body,
-                "truncated": False,
+                "response_headers": {"Content-Type": "application/json", "Set-Cookie": "session=abc123; HttpOnly"},
+                "body_excerpt": self.canned_body,
+                "body_truncated": False,
+                "body_bytes": len(self.canned_body.encode("utf-8", errors="replace")),
+                "response_sha256": sha256_of(self.canned_body),
+                "redirect_location": None,
             },
             "error": None,
             "artifacts": [],
@@ -204,14 +239,14 @@ def build_curl_command(method: str, url: str, headers: Optional[Dict[str, str]],
     REDACTED headers/body (never the raw secret values) -- this string ends
     up directly in report_agent's output, never only in local evidence.
     """
-    parts = ["curl", "-i", "-X", method]
+    parts = ["curl", "-i", "-X", shlex.quote(method)]
     for k, v in (headers or {}).items():
         parts.append("-H")
-        parts.append(f'"{k}: {v}"')
+        parts.append(shlex.quote(f"{k}: {v}"))
     if body:
         parts.append("--data-raw")
-        parts.append(f"'{body}'")
-    parts.append(f'"{url}"')
+        parts.append(shlex.quote(body))
+    parts.append(shlex.quote(url))
     return " ".join(parts)
 
 
@@ -271,6 +306,19 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
             "errors": ["capture_poc_bundle requires finding_id, target, and poc_request.url"],
         }
 
+    try:
+        safe_finding_id = validate_finding_id(finding_id)
+    except ValueError as exc:
+        return {
+            "status": "invalid_input",
+            "evidence_bundle_path": None,
+            "response_sha256": None,
+            "curl_command": None,
+            "redacted_fields": [],
+            "approval": None,
+            "errors": [str(exc)],
+        }
+
     curl_args: Dict[str, Any] = {"url": url, "method": method, "include_body": True}
     if req_headers:
         curl_args["headers"] = req_headers
@@ -281,15 +329,27 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
     status = result.get("status", "error")
 
     if status == "approval_required":
-        return {
+        data_obj = result.get("data") if isinstance(result.get("data"), dict) else {}
+        approval_obj = data_obj.get("approval") or result.get("approval")
+        approval_id = (
+            approval_obj.get("approval_id") if isinstance(approval_obj, dict) else None
+        ) or result.get("approval_id")
+        err_obj = result.get("error") if isinstance(result.get("error"), dict) else {}
+        err_msg = err_obj.get("message") or (
+            f"Human approval required ({approval_id})" if approval_id else "Human approval required"
+        )
+        out: Dict[str, Any] = {
             "status": status,
             "evidence_bundle_path": None,
             "response_sha256": None,
             "curl_command": None,
             "redacted_fields": [],
-            "approval": result.get("data", {}).get("approval") or result.get("approval"),
-            "errors": [],
+            "approval": approval_obj,
+            "errors": [err_msg],
         }
+        if approval_id:
+            out["approval_id"] = approval_id
+        return out
 
     if status not in _SUCCESS_LIKE:
         err = result.get("error") or {}
@@ -305,10 +365,13 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
             "errors": errors,
         }
 
-    data = result.get("data") or {}
+    data = result.get("data") if isinstance(result.get("data"), dict) else {}
     resp_status_code = data.get("status_code", 0)
-    resp_headers = data.get("headers") or {}
-    resp_body = data.get("body") or ""
+    resp_headers = data.get("response_headers") if data.get("response_headers") is not None else (data.get("headers") or {})
+    if not isinstance(resp_headers, dict):
+        resp_headers = {}
+    raw_body = data.get("body_excerpt") if data.get("body_excerpt") is not None else data.get("body")
+    resp_body = raw_body if isinstance(raw_body, str) else ("" if raw_body is None else str(raw_body))
 
     redacted_req_headers, req_redacted_names = redact_headers(req_headers)
     redacted_resp_headers, resp_redacted_names = redact_headers(resp_headers)
@@ -325,14 +388,54 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
     curl_command = build_curl_command(method, url, redacted_req_headers, redacted_req_body)
     response_sha256 = sha256_of(response_http)
 
-    bundle_dir = EVIDENCE_ROOT / f"poc_{finding_id}"
-    bundle_dir.mkdir(parents=True, exist_ok=True)
+    raw_bundle_dir = EVIDENCE_ROOT / f"poc_{safe_finding_id}"
+    try:
+        ensure_no_symlinks_to(PROJECT_ROOT, EVIDENCE_ROOT)
+        ensure_no_symlinks_to(PROJECT_ROOT, raw_bundle_dir)
+    except ValueError as exc:
+        return {
+            "status": "error",
+            "evidence_bundle_path": None,
+            "response_sha256": None,
+            "curl_command": None,
+            "redacted_fields": [],
+            "approval": None,
+            "errors": [str(exc)],
+        }
+
+    EVIDENCE_ROOT.mkdir(parents=True, exist_ok=True)
+    evidence_root_resolved = EVIDENCE_ROOT.resolve()
+    bundle_dir = raw_bundle_dir.resolve()
+    if not bundle_dir.is_relative_to(evidence_root_resolved) or bundle_dir == evidence_root_resolved:
+        return {
+            "status": "invalid_input",
+            "evidence_bundle_path": None,
+            "response_sha256": None,
+            "curl_command": None,
+            "redacted_fields": [],
+            "approval": None,
+            "errors": ["invalid finding_id resolves outside evidence root"],
+        }
+    try:
+        bundle_dir.mkdir(parents=True, exist_ok=True)
+        for fname in ("request.http", "response.http", "curl_command.txt", "meta.json"):
+            ensure_no_symlinks_to(PROJECT_ROOT, raw_bundle_dir / fname)
+    except ValueError as exc:
+        return {
+            "status": "error",
+            "evidence_bundle_path": None,
+            "response_sha256": None,
+            "curl_command": None,
+            "redacted_fields": [],
+            "approval": None,
+            "errors": [str(exc)],
+        }
     (bundle_dir / "request.http").write_text(request_http, encoding="utf-8")
     (bundle_dir / "response.http").write_text(response_http, encoding="utf-8")
     (bundle_dir / "curl_command.txt").write_text(curl_command + "\n", encoding="utf-8")
 
     meta = {
-        "finding_id": finding_id,
+        "finding_id": safe_finding_id,
         "target": target,
         "method": method,
         "url": url,
@@ -345,7 +448,7 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
     }
     (bundle_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
-    evidence_bundle_path = str(bundle_dir.relative_to(PROJECT_ROOT)) + "/"
+    evidence_bundle_path = bundle_dir.relative_to(PROJECT_ROOT.resolve()).as_posix() + "/"
 
     return {
         "status": status,
