@@ -20,7 +20,7 @@ RUN printf '%s\n' \
 '  esac' \
 'done' \
 'floor=0' \
-'if [ -n "$rate" ]; then' \
+'if [ -n "$rate" ] && [ "$rate" -gt 0 ] 2>/dev/null; then' \
 '  floor=$((1000 / rate))' \
 '  [ "$rate" -gt 1000 ] && floor=0' \
 'fi' \
