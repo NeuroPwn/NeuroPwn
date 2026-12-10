@@ -203,6 +203,25 @@
     "cve_rag_agent": {
       "extends": "common_envelope",
       "fields": {
+        "findings": [
+          {
+            "cve_id": "string",
+            "severity": "string",
+            "cvss": "number | null",
+            "summary": "string",
+            "affected": "string | null",
+            "fixed_version": "string | null",
+            "cwe_id": "string | null",
+            "published_date": "string | null",
+            "published_year": "integer | null",
+            "evidence": "string",
+            "exploits": ["string"]
+          }
+        ],
+        "no_data": "boolean",
+        "confidence": "string",
+        "action_required": "string | null",
+        "sources": ["string"],
         "enriched_cves": [
           {
             "finding_id": "string | null",
