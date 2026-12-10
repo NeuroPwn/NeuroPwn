@@ -720,12 +720,20 @@ class Orchestrator:
                 if obj["tool"] == "cve_rag_search" and tool_status == "no_data":
                     tool_status = "success"
                 if tool_status in RAN_TOOL_STATUSES:
-                    summary_str = str(
+                    data_obj = result.get("data")
+                    raw_summary = (
                         result.get("summary")
-                        or (result.get("data") or {}).get("summary")
-                        if isinstance(result.get("data"), dict)
-                        else result.get("summary") or tool_status
+                        or (data_obj.get("summary") if isinstance(data_obj, dict) else None)
+                        or result.get("evidence_bundle_path")
+                        or result.get("executive_report_path")
                     )
+                    if not raw_summary and isinstance(data_obj, dict):
+                        if "status_code" in data_obj:
+                            raw_summary = f"HTTP {data_obj.get('status_code')}"
+                    elif not raw_summary and obj["tool"] == "cve_rag_search" and isinstance(result.get("result"), dict):
+                        vulns = result["result"].get("vulnerabilities") or []
+                        raw_summary = f"{len(vulns)} CVE match(es)"
+                    summary_str = str(raw_summary or tool_status)
                     self.memory.record_execution(
                         self.state.target,
                         obj["tool"],

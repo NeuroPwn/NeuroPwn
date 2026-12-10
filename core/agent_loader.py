@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -136,6 +137,7 @@ class AgentLoader:
         if not self.guardrails:
             raise AgentLoadError(f"{self.guardrails_path} is empty")
         self._cache: Dict[str, AgentSpec] = {}
+        self._tool_schemas: Optional[Dict[str, Dict[str, Any]]] = None
 
     def list_agents(self) -> List[str]:
         names = []
@@ -196,6 +198,78 @@ class AgentLoader:
             raw_frontmatter=dict(fm),
         )
 
+    def _load_tool_schemas(self) -> Dict[str, Dict[str, Any]]:
+        """Load compact parameter schemas for internal and MCP tools from repo configs."""
+        if self._tool_schemas is not None:
+            return self._tool_schemas
+        schemas: Dict[str, Dict[str, Any]] = {}
+        root = self.agents_dir.parent
+
+        internal_path = root / "config" / "internal_tool_schemas.json"
+        if internal_path.is_file():
+            try:
+                raw = json.loads(internal_path.read_text(encoding="utf-8"))
+                for name, entry in (raw.get("tools") or {}).items():
+                    if not isinstance(entry, dict):
+                        continue
+                    req = entry.get("request")
+                    if isinstance(req, dict):
+                        schemas[name] = req
+            except (OSError, ValueError, TypeError):
+                pass
+
+        manifest_path = root / "mcp_server" / "config" / "tools.jsonl"
+        if manifest_path.is_file():
+            try:
+                for raw_line in manifest_path.read_text(encoding="utf-8").splitlines():
+                    line = raw_line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    tool_def = json.loads(line)
+                    name = tool_def.get("name")
+                    if not isinstance(name, str) or not name or tool_def.get("enabled") is False:
+                        continue
+                    props: Dict[str, Any] = {}
+                    required: List[str] = []
+                    if isinstance(tool_def.get("profiles"), dict) and tool_def["profiles"]:
+                        prof_key = str(tool_def.get("profile_alias") or "profile")
+                        props[prof_key] = {
+                            "type": "enum",
+                            "values": list(tool_def["profiles"].keys()),
+                            "default": tool_def.get("default_profile"),
+                        }
+                    for inp in tool_def.get("inputs") or []:
+                        if not isinstance(inp, dict) or not inp.get("name"):
+                            continue
+                        iname = str(inp["name"])
+                        if inp.get("required"):
+                            required.append(iname)
+                        p: Dict[str, Any] = {"type": inp.get("type")}
+                        for opt in ("values", "default", "min", "max", "max_length", "description"):
+                            if inp.get(opt) is not None:
+                                p[opt] = inp[opt]
+                        props[iname] = p
+                    schemas[name] = {"required": required, "properties": props}
+            except (OSError, ValueError, TypeError):
+                pass
+
+        self._tool_schemas = schemas
+        return schemas
+
+    def _build_tool_schemas_block(self, allowed_tools: List[str]) -> Optional[str]:
+        all_schemas = self._load_tool_schemas()
+        matched = [t for t in allowed_tools if t in all_schemas]
+        if not matched:
+            return None
+        lines = ["{"]
+        for idx, tool_name in enumerate(matched):
+            comma = "," if idx + 1 < len(matched) else ""
+            lines.append(
+                f"  {json.dumps(tool_name)}: {json.dumps(all_schemas[tool_name], ensure_ascii=False)}{comma}"
+            )
+        lines.append("}")
+        return "\n".join(lines)
+
     def build_system_prompt(self, spec: AgentSpec) -> str:
         parts = [
             "<system_guardrails>\n"
@@ -205,6 +279,14 @@ class AgentLoader:
             f"{spec.body}\n"
             "</agent_definition>",
         ]
+        tool_schemas_block = self._build_tool_schemas_block(spec.allowed_tools)
+        if tool_schemas_block:
+            parts.append(
+                "<allowed_tool_schemas>\n"
+                "Exact argument schemas for your allowed_tools (use ONLY these keys):\n"
+                f"{tool_schemas_block}\n"
+                "</allowed_tool_schemas>"
+            )
         if spec.name == "verifier_agent":
             rules_path = self.agents_dir.parent / "verification" / "rules" / "always_rejected.md"
             if rules_path.is_file():

@@ -38,10 +38,10 @@ Follow a strict **`QUIET` → `MODERATE`** progression:
 When supplying parameters to MCP tools, enforce these operational defaults:
 
 - **`run_nmap` (`MODERATE`, or `LOUD` for `full_tcp`):** Structured arguments only — `{target, ports, profile}` with `profile` one of `quick` (default: TCP connect `-sT`, top 100 ports), `basic` (`-sT -sV` on chosen `ports`), or `full_tcp` (all 65535 ports with versions; `LOUD` and requires out-of-band human approval). There is **no** NSE scripting option at all — `run_nmap` never runs scripts. Always stay within `scope.json` rate limits (the MCP server injects `--max-rate` itself) and the tool's bounded timeout (`300s`, or `900s` for `full_tcp`). Never request aggressive OS/vuln sweeps (`-A`, `--script vuln`)—those belong to `vuln_scanner_agent`.
-- **`run_dig` (`QUIET`):** Query clean records (`+noall +answer`) across supported `record_type` values (`A`, `AAAA`, `MX`, `NS`, `TXT`, `SOA`, `ANY`); `run_dig` is a passive lookup tool and does not perform zone transfers.
-- **`run_subfinder` (`QUIET`):** Passive subdomain enumeration only; feed results directly into `run_httpx`.
+- **`run_dig` (`QUIET`):** Structured arguments `{domain, record_type, nameserver}` (`domain` required, not `target`; `record_type` one of `A`, `AAAA`, `MX`, `NS`, `TXT`, `SOA`, `ANY`); `run_dig` is a passive lookup tool (`+noall +answer`) and does not perform zone transfers.
+- **`run_whois` & `run_subfinder` (`QUIET`):** Both take `{domain}` (required hostname, not `target` or URL). `run_subfinder` performs passive subdomain enumeration only; feed discovered URLs into `run_httpx`.
 - **`run_httpx` & `run_curl` (`MODERATE`):** Structured JSON arguments only — these tools take just the fields documented below, with **no raw CLI flags** of any kind (there is no header-only or timeout flag form to pass). `run_httpx` accepts a **single `url`** (not a `urls` array) plus optional `profile`: `probe` or `tech`. `run_curl` accepts `{url, method, headers, body, include_body, max_body_bytes}` (`method` is `GET`/`HEAD`/`OPTIONS`/`POST`/`PUT`/`PATCH`/`DELETE`, default `GET`) — use `method: "HEAD"` for header-only fingerprinting of `Server`, `X-Powered-By`, cookies, and WAF headers.
-- **`run_whatweb` (`QUIET` / `MODERATE`):** Extract exact framework, server, CMS, and plugin versions.
+- **`run_whatweb` (`QUIET` / `MODERATE`):** Takes `{url, profile}` (`profile`: `quiet` default or `standard`); extract exact framework, server, CMS, and plugin versions.
 
 ## 3. Analysis & Prioritization Framework
 

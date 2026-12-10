@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
-RUN apk add --no-cache python3=3.12.16-r0 git=2.47.3-r0 ca-certificates=20261020-r0 \
+RUN apk add --no-cache python3 git ca-certificates \
  && update-ca-certificates \
  && git clone --depth 1 --branch 1.8.2 https://github.com/sqlmapproject/sqlmap.git /opt/sqlmap \
  && rm -rf /opt/sqlmap/.git \

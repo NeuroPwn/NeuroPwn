@@ -137,7 +137,7 @@ Return ONLY a single valid JSON object matching `config/output_schemas.json` (`c
 
 Rules for this envelope:
 
-- `enriched_cves` is a 1:1 mapping of tool `vulnerabilities` rows — same order, same CVE IDs, lowercase `severity` (`critical` | `high` | `medium` | `low` | `unknown`).
+- `enriched_cves` is a 1:1 mapping of tool `vulnerabilities` rows — same order, same CVE IDs, lowercase `severity` (`critical` | `high` | `medium` | `low` | `unknown`). If the Operator passed a `finding_id` in the request (from `cve_enrichment_requests`), copy that exact `finding_id` string into `enriched_cves[].finding_id` so the Orchestrator binds CVE data to the persisted finding record (use `null` only when no `finding_id` was supplied).
 - `matched_scenarios` maps tool `exploits` / PoC scenario rows without adding ungrounded payloads.
 - `summary` may not mention any CVE that is not in `enriched_cves`.
 - When the tool's `meta.meta_message` contains `"ACTION REQUIRED"`, set

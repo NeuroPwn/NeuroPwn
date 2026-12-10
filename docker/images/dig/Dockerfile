@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
-RUN apk add --no-cache bind-tools=9.18.50-r0 ca-certificates=20261020-r0
+RUN apk add --no-cache bind-tools ca-certificates
 RUN printf '%s\n' \
 '#!/bin/sh' \
 'ns=""' \
