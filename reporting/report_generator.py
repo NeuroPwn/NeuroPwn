@@ -39,7 +39,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List
@@ -57,24 +56,26 @@ _ARCHIVE_SEVERITIES = {"medium", "low", "info"}
 # Small rendering helpers (no third-party templating -- stdlib only)
 # ---------------------------------------------------------------------------
 
-def _escape_md_cell(value: Any) -> str:
+def _escape_cell(value: Any) -> str:
     if value in (None, ""):
         return "—"
-    return str(value).replace("\r\n", " ").replace("\n", " ").replace("\r", " ").replace("|", "\\|")
+    text = str(value).replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    return text.replace("|", "\\|")
 
 
-def _safe_code_block(lang: str, content: Any) -> str:
+def _safe_fence(content: Any, lang: str = "") -> str:
     text = "" if content is None else str(content)
-    longest_run = max((len(m.group(0)) for m in re.finditer(r"`+", text)), default=2)
-    fence = "`" * max(3, longest_run + 1)
-    return f"{fence}{lang}\n{text}\n{fence}"
+    ticks = "```"
+    while ticks in text:
+        ticks += "`"
+    return f"{ticks}{lang}\n{text}\n{ticks}"
 
 
-def _md_table(headers: List[str], rows: List[List[str]]) -> str:
-    lines = ["| " + " | ".join(_escape_md_cell(h) for h in headers) + " |",
+def _md_table(headers: List[str], rows: List[List[Any]]) -> str:
+    lines = ["| " + " | ".join(_escape_cell(h) for h in headers) + " |",
              "|" + "|".join(["---"] * len(headers)) + "|"]
     for row in rows:
-        lines.append("| " + " | ".join(_escape_md_cell(c) for c in row) + " |")
+        lines.append("| " + " | ".join(_escape_cell(c) for c in row) + " |")
     return "\n".join(lines)
 
 
@@ -83,14 +84,14 @@ def _fmt_steps(steps: List[str]) -> str:
 
 
 def _finding_section(f: Dict[str, Any]) -> str:
-    poc = f.get("poc") or {}
-    finding_id = f.get("finding_id") or "UNKNOWN"
-    title = f.get("title") or "(untitled)"
-    severity = f.get("final_severity") or "info"
+    poc = f.get("poc") if isinstance(f.get("poc"), dict) else {}
+    fid = f.get("finding_id") or "UNKNOWN-ID"
+    title = f.get("title") or "Untitled Finding"
+    sev = f.get("final_severity") or "info"
     return (
-        f"### {finding_id} — {title}\n\n"
+        f"### {fid} — {title}\n\n"
         f"**Metadata**\n\n"
-        f"- Severity: `{severity}`\n"
+        f"- Severity: `{sev}`\n"
         f"- CVSS Score: {f.get('cvss', 'N/A')}\n"
         f"- CVE ID: {f.get('cve_id', 'N/A (Not found in local CVE cache)')}\n"
         f"- CVE Publication Year: {f.get('published_year', 'N/A')}\n"
@@ -100,9 +101,9 @@ def _finding_section(f: Dict[str, Any]) -> str:
         f"**Summary & Business Impact**\n\n{f.get('business_impact', '')}\n\n"
         f"**Steps to Reproduce**\n\n{_fmt_steps(f.get('steps_to_reproduce', []))}\n\n"
         f"**Verified Proof of Concept**\n\n"
-        f"{_safe_code_block('http', poc.get('request_excerpt', ''))}\n\n"
-        f"{_safe_code_block('http', poc.get('response_excerpt', ''))}\n\n"
-        f"Replayable command:\n{_safe_code_block('bash', poc.get('curl_command', ''))}\n\n"
+        f"{_safe_fence(poc.get('request_excerpt', ''), 'http')}\n\n"
+        f"{_safe_fence(poc.get('response_excerpt', ''), 'http')}\n\n"
+        f"Replayable command:\n{_safe_fence(poc.get('curl_command', ''), 'bash')}\n\n"
         f"- Evidence bundle: `{poc.get('evidence_bundle_path', '')}`\n"
         f"- Response SHA-256: `{poc.get('response_sha256', '')}`\n\n"
         f"**Offensive Context:** {f.get('offensive_context', '')}\n\n"
@@ -121,9 +122,29 @@ def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
     {engagement, proven_findings[], suppressed_findings[]}.
     """
     errors: List[str] = []
-    engagement = payload.get("engagement") or {}
-    proven = payload.get("proven_findings") or []
-    suppressed = payload.get("suppressed_findings") or []
+    if not isinstance(payload, dict):
+        return {
+            "status": "error",
+            "executive_report_path": None,
+            "secondary_archive_path": None,
+            "counts_by_severity": {s: 0 for s in _SEVERITY_ORDER + ["suppressed"]},
+            "errors": ["generate_reports payload must be an object"],
+        }
+    engagement = payload.get("engagement") if isinstance(payload.get("engagement"), dict) else {}
+    raw_proven = payload.get("proven_findings")
+    raw_suppressed = payload.get("suppressed_findings")
+    if (raw_proven is not None and not isinstance(raw_proven, list)) or (
+        raw_suppressed is not None and not isinstance(raw_suppressed, list)
+    ):
+        return {
+            "status": "error",
+            "executive_report_path": None,
+            "secondary_archive_path": None,
+            "counts_by_severity": {s: 0 for s in _SEVERITY_ORDER + ["suppressed"]},
+            "errors": ["proven_findings and suppressed_findings must be arrays"],
+        }
+    proven = [item for item in (raw_proven or []) if isinstance(item, dict)]
+    suppressed = [item for item in (raw_suppressed or []) if isinstance(item, dict)]
 
     if not engagement.get("target"):
         return {
@@ -135,22 +156,25 @@ def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     counts = {s: 0 for s in _SEVERITY_ORDER}
+    exec_findings: List[Dict[str, Any]] = []
+    archive_findings: List[Dict[str, Any]] = []
     for idx, f in enumerate(proven):
-        if not isinstance(f, dict):
-            errors.append(f"proven_findings[{idx}] is not an object")
-            continue
         for req_key in ("finding_id", "title", "final_severity"):
             if not f.get(req_key):
-                errors.append(f"finding {f.get('finding_id') or f'#{idx}'} missing {req_key!r}")
-        sev = f.get("final_severity", "info")
+                errors.append(f"proven_findings[{idx}] missing {req_key!r}")
+        sev = str(f.get("final_severity") or "info").lower()
         if sev not in counts:
-            errors.append(f"finding {f.get('finding_id') or f'#{idx}'} has unrecognized final_severity {sev!r}; counted as info")
+            errors.append(
+                f"finding {f.get('finding_id') or idx} has unrecognized final_severity {sev!r}; counted as info"
+            )
             sev = "info"
+        normalized_f = {**f, "final_severity": sev}
         counts[sev] += 1
+        if sev in _EXECUTIVE_SEVERITIES:
+            exec_findings.append(normalized_f)
+        else:
+            archive_findings.append(normalized_f)
     counts["suppressed"] = len(suppressed)
-
-    exec_findings = [f for f in proven if isinstance(f, dict) and f.get("final_severity") in _EXECUTIVE_SEVERITIES]
-    archive_findings = [f for f in proven if isinstance(f, dict) and f.get("final_severity") in _ARCHIVE_SEVERITIES]
 
     REPORTS_ROOT.mkdir(parents=True, exist_ok=True)
 
@@ -176,7 +200,7 @@ def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
         exec_lines.append("## 2. Executive Findings Summary\n")
         exec_lines.append(_md_table(
             ["ID", "Title", "Severity", "CVE ID", "Published Year", "CVSS", "Endpoint / Service", "Status"],
-            [[f.get("finding_id", "UNKNOWN"), f.get("title", "(untitled)"), f.get("final_severity", "info"),
+            [[f.get("finding_id", "UNKNOWN-ID"), f.get("title", "Untitled Finding"), f.get("final_severity", "info"),
               f.get("cve_id", "N/A"), f.get("published_year", "N/A"),
               f.get("cvss", "N/A"), f.get("affected_endpoint", "N/A"), "PROVEN"]
              for f in exec_findings],
@@ -199,7 +223,7 @@ def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
     else:
         arch_lines.append(_md_table(
             ["ID", "Title", "Severity", "Endpoint / Service", "Remediation"],
-            [[f.get("finding_id", "UNKNOWN"), f.get("title", "(untitled)"), f.get("final_severity", "info"),
+            [[f.get("finding_id", "UNKNOWN-ID"), f.get("title", "Untitled Finding"), f.get("final_severity", "info"),
               f.get("affected_endpoint", "N/A"), f.get("remediation", "N/A")]
              for f in archive_findings],
         ))
@@ -207,7 +231,7 @@ def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
     attack_surface = engagement.get("attack_surface") or {}
     arch_lines.append("\n## 2. Attack Surface Inventory\n")
     if attack_surface:
-        arch_lines.append(_safe_code_block("json", json.dumps(attack_surface, indent=2)))
+        arch_lines.append(_safe_fence(json.dumps(attack_surface, indent=2), "json"))
     else:
         arch_lines.append("No attack-surface inventory was provided for this engagement.")
 
@@ -226,7 +250,7 @@ def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
     secondary_archive_path.write_text("\n".join(arch_lines) + "\n", encoding="utf-8")
 
     return {
-        "status": "success",  # rendering warnings are surfaced in errors[]
+        "status": "success",
         "executive_report_path": executive_report_path.relative_to(PROJECT_ROOT).as_posix(),
         "secondary_archive_path": secondary_archive_path.relative_to(PROJECT_ROOT).as_posix(),
         "counts_by_severity": counts,

@@ -38,10 +38,11 @@ status before assuming a given path works. Concrete facts as of now:
 - **MCP tools:** all **15 External tools** are implemented
   (`mcp_server/config/tools.jsonl`, V1–V16); exact input shapes live in
   `docs/tool_inputs_for_agents.md`.
-- **Scope resolution is unified** across `core/cli.py` and `scripts/approve.py`:
+- **Scope resolution is unified** across `core/cli.py`, `mcp_server/main.py`,
+  `mcp_server/client.py`, and `scripts/approve.py`:
   explicit `--scope` > `$NEUROPWN_SCOPE_FILE` (fail closed if set but missing)
   > `mcp_server/config/scope.json` > repo-root `config/scope.json` >
-  `config/scope.example.json`.
+  `mcp_server/config/scope.example.json`.
 - **Approvals are human-only and out-of-band** (CONTRACTS.md §4): no agent or
   caller ever passes an approve key; the MCP server returns
   `approval_required` with an `approval_id`, and a human confirms or rejects
@@ -51,7 +52,34 @@ status before assuming a given path works. Concrete facts as of now:
   `test_docker_live.py` are the Unit/Mock tier and run without Docker; the
   Live Docker tier is `pytest -m docker` and needs a running Docker daemon.
 
+## Quickstart: Tailscale Remote RAG + Local / Cloud API LLMs
+
+1. Copy `.env.example` to `.env` in the repository root (`python -m core.cli` loads `.env` automatically).
+2. **Connect to Tailscale Remote RAG (`RAG_MODE=remote`):**
+   - Sign in to the same Tailscale tailnet (`tailscale status`) as the RAG host and ask the RAG teammate for their HTTPS Tailscale Serve URL (e.g., `https://titan.tailf07a8e.ts.net:8443`) and your per-client `RAG_API_KEY`.
+   - Set in `.env` (or PowerShell environment):
+     ```powershell
+     $env:RAG_MODE = "remote"
+     $env:RAG_API_URL = "https://<rag-host>.<tailnet>.ts.net:8443"
+     $env:RAG_API_KEY = "<your-per-client-api-key>"
+     python smoke_remote.py
+     ```
+   - When offline, leave `RAG_MODE=sqlite` (default) to use the embedded SQLite FTS5 CVE cache (`memory/rag/data/neuropwn_cve.db`).
+3. **Choose Local LLM or Cloud API LLM:**
+   - **Local LLM (Ollama / LM Studio / vLLM):**
+     ```powershell
+     python -m core.cli --llm-mode local --llm-base-url http://localhost:11434/v1 --llm-model qwen2.5:14b --rag-mode remote
+     ```
+   - **Cloud API LLM (OpenAI / Gemini / OpenRouter / Groq / DeepSeek / Anthropic):** set `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, or `ANTHROPIC_API_KEY` in `.env` and run:
+     ```powershell
+     python -m core.cli --llm-mode api --rag-mode remote
+     ```
+   - **Offline deterministic dry run (no LLM/Docker required):**
+     ```powershell
+     $env:NEUROPWN_MOCK = "1"
+     python -m core.cli --mock-llm --approve-all
+     ```
+
 ## Requirements
 
-Dependencies are split by component rather than one flat file — see
-`requirements.txt` at the root for which file to install for your track.
+All Python dependencies across MCP, core, verification, reporting, and RAG are consolidated into the root `requirements.txt` (or install lightweight core + dev extras via `pip install -e ".[dev,api,rag]"`).

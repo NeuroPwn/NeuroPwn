@@ -61,6 +61,10 @@ starlette==1.10.0
 typing-inspection==0.4.5
 uvicorn==0.55.0
 
+# Version range & ecosystem comparison (intelligence/ingest/versioning.py)
+univers>=30.11.0
+semantic_version>=2.10.0
+
 # Development
 pytest==9.0.3
 ruff==0.17.6

@@ -51,9 +51,18 @@ class Source:
         return int(self.unpacked_size_limit) if self.unpacked_size_limit is not None else int(global_limit)
 
 
+def default_sources_path() -> Path:
+    candidate = ROOT / "sources.yaml"
+    if candidate.exists():
+        return candidate
+    fallback = ROOT / "memory" / "rag" / "sources.yaml"
+    return fallback if fallback.exists() else candidate
+
+
 class Registry:
-    def __init__(self, path: Path = ROOT / "sources.yaml") -> None:
-        value = yaml.safe_load(path.read_text(encoding="utf-8"))
+    def __init__(self, path: Path | None = None) -> None:
+        resolved_path = default_sources_path() if path is None else path
+        value = yaml.safe_load(resolved_path.read_text(encoding="utf-8"))
         if value["schema_version"] != 1:
             raise ValueError("Unsupported source registry")
         self.limits: dict[str, Any] = value["limits"]
@@ -65,27 +74,42 @@ class Registry:
         extra = value.get("prepared_source_registry")
         if extra:
             try:
-                self._load_prepared(path, value, extra)
+                self._load_prepared(resolved_path, value, extra)
             except (ValueError, OSError, KeyError, TypeError) as exc:
                 # Serving immutable artifacts/base sources remains possible;
                 # affected prepared ingestion fails closed at its purpose check.
                 self.prepared_error = str(exc)
 
     def _load_prepared(self, path: Path, value: dict[str, Any], extra: str) -> None:
-        def contained(relative: str) -> Path:
-            result = (path.parent / relative).resolve()
-            if not result.is_relative_to(path.parent.resolve()):
-                raise ValueError("Prepared approval must remain within configuration root")
+        base_root = path.parent.resolve()
+        allow_repo_fallback = base_root == (ROOT / "memory" / "rag").resolve()
+
+        def contained(relative: str, err_msg: str) -> Path:
+            result = (base_root / relative).resolve()
+            if result.is_relative_to(base_root) and result.exists():
+                return result
+            if allow_repo_fallback:
+                repo_base = ROOT.resolve()
+                alt = (repo_base / relative).resolve()
+                if alt.is_relative_to(repo_base):
+                    return alt
+            if not result.is_relative_to(base_root):
+                raise ValueError(err_msg)
             return result
-        approval_path = contained(value["prepared_source_approval"])
+
+        approval_path = contained(
+            value["prepared_source_approval"],
+            "Prepared approval must remain within configuration root",
+        )
         if file_digest(approval_path) != value["prepared_source_approval_sha256"]:
             raise ValueError("Prepared owner approval integrity mismatch")
         approval = json.loads(approval_path.read_text(encoding="utf-8"))
         if approval.get("schema_version") != 1 or not approval.get("authorization"):
             raise ValueError("Missing prepared owner approval")
-        extra_path = (path.parent / extra).resolve()
-        if not extra_path.is_relative_to(path.parent.resolve()):
-            raise ValueError("Prepared registry must stay inside the configuration directory")
+        extra_path = contained(
+            extra,
+            "Prepared registry must stay inside the configuration directory",
+        )
         prepared = json.loads(extra_path.read_text(encoding="utf-8"))
         if set(prepared) != {"schema_version", "provenance", "sources"} or type(prepared["schema_version"]) is not int or prepared["schema_version"] != 1 or not isinstance(prepared["provenance"], str) or not isinstance(prepared["sources"], list):
             raise ValueError("Unsupported prepared source registry")

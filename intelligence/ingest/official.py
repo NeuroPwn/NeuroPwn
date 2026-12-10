@@ -41,7 +41,7 @@ class Acquisition:
     def get(self, source: Source, url: str, refresh: bool = False) -> dict[str, Any]:
         cache = self.cache_dir / (digest(url) + ".json")
         if cache.exists() and not refresh:
-            entry = json.loads(cache.read_text())
+            entry = json.loads(cache.read_text(encoding="utf-8"))
             path = self.root / entry["path"]
             if path.is_file() and file_digest(path) == entry["sha256"]:
                 return entry
@@ -67,7 +67,7 @@ class Acquisition:
             plan = PLANS[source.source_id]
             # Persist resolved immutable revision before content acquisition. Restart uses it.
             lock_path = self.root / "data/processed/pins" / (source.source_id + ".json")
-            previous_pin = json.loads(lock_path.read_text()) if lock_path.exists() else None
+            previous_pin = json.loads(lock_path.read_text(encoding="utf-8")) if lock_path.exists() else None
             resolved_ref = source.revision or plan["ref"]
             if not resolved_ref:
                 resolved_ref = previous_pin.get("ref") if previous_pin and not refresh else self.json(source, f"https://api.github.com/repos/{plan['repo']}", refresh=refresh)["default_branch"]
@@ -81,7 +81,7 @@ class Acquisition:
                 # after successful import. Refresh failure cannot replace the previous pin.
                 pending = lock_path.with_name(source.source_id + "-pending.json")
                 if not refresh and pending.exists():
-                    revision = json.loads(pending.read_text())["revision"]
+                    revision = json.loads(pending.read_text(encoding="utf-8"))["revision"]
                 atomic_json(pending, {"revision":revision, "resolved_at":utcnow(), "ref":resolved_ref})
             base = f"https://raw.githubusercontent.com/{plan['repo']}/{revision}/"
             terms_url = plan["terms"] if plan["terms"].startswith("https:") else base + plan["terms"]

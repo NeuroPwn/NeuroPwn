@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import os
 import re
 import urllib.error
@@ -9,8 +8,6 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
-
-_LOGGER = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SCHEMA_PATH = PROJECT_ROOT / "config" / "output_schemas.json"
@@ -87,6 +84,10 @@ def extract_json(text: str) -> Optional[Dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 
 _TYPE_NAMES = {"string", "integer", "number", "boolean", "object", "array", "null"}
+_RANGE_TOKEN_RE = re.compile(
+    r"^([A-Za-z_][A-Za-z0-9_-]*?)(\d+)(:[A-Za-z0-9_.-]+)?\s*\.\.\s*"
+    r"([A-Za-z_][A-Za-z0-9_-]*?)(\d+)(:[A-Za-z0-9_.-]+)?$"
+)
 
 
 def _strip_note(spec: str) -> str:
@@ -95,6 +96,30 @@ def _strip_note(spec: str) -> str:
         if re.match(r"^\s*(string|integer|number|boolean|object|array)\b", head):
             return head
     return spec
+
+
+def _matches_range_token(token: str, value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    m = _RANGE_TOKEN_RE.match(token.strip())
+    if not m:
+        return False
+    p1, n1, s1, p2, n2, s2 = m.groups()
+    s1 = s1 or ""
+    s2 = s2 or ""
+    if p1.lower() != p2.lower() or s1.lower() != s2.lower():
+        return False
+    lo, hi = int(n1), int(n2)
+    if lo > hi:
+        lo, hi = hi, lo
+    vm = re.match(
+        r"^" + re.escape(p1) + r"(\d+)" + re.escape(s1) + r"$",
+        value.strip(),
+        re.IGNORECASE,
+    )
+    if not vm:
+        return False
+    return lo <= int(vm.group(1)) <= hi
 
 
 def _check_value(spec: Any, value: Any, path: str, errors: List[str]) -> None:
@@ -141,6 +166,8 @@ def _check_value(spec: Any, value: Any, path: str, errors: List[str]) -> None:
                 return
             if isinstance(value, str) and value.lower() == token.lower():
                 return
+            if _matches_range_token(token, value):
+                return
     errors.append(f"{path}: value {value!r} does not match spec {spec!r}")
 
 
@@ -176,15 +203,16 @@ class SchemaRegistry:
                 errors.append(f"missing required field '{key}'")
 
         fields: Dict[str, Any] = dict(self.schemas[schema_key].get("fields") or {})
+        optional_fields: Dict[str, Any] = dict(self.schemas[schema_key].get("optional_fields") or {})
         for key in fields:
             if key not in obj:
                 warnings.append(f"schema '{schema_key}' field '{key}' not present")
 
-        for key, sub in list(common_props.items()) + list(fields.items()):
+        for key, sub in list(common_props.items()) + list(fields.items()) + list(optional_fields.items()):
             if key in obj:
                 _check_value(sub, obj[key], key, errors)
         for key in obj:
-            if key not in common_props and key not in fields:
+            if key not in common_props and key not in fields and key not in optional_fields:
                 warnings.append(f"unknown field '{key}' (not in schema '{schema_key}')")
         return errors, warnings
 
@@ -208,10 +236,47 @@ def _default_mock_envelope(schema_key: str) -> Dict[str, Any]:
     }
 
 
+_PROVIDER_DEFAULTS: Dict[str, Tuple[str, str, Tuple[str, ...]]] = {
+    "openai": ("https://api.openai.com/v1", "gpt-4o-mini", ("OPENAI_API_KEY",)),
+    "gemini": (
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+        "gemini-2.5-flash",
+        ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    ),
+    "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini", ("OPENROUTER_API_KEY",)),
+    "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", ("GROQ_API_KEY",)),
+    "deepseek": ("https://api.deepseek.com/v1", "deepseek-chat", ("DEEPSEEK_API_KEY",)),
+    "anthropic": ("https://api.anthropic.com/v1", "claude-3-5-sonnet-latest", ("ANTHROPIC_API_KEY",)),
+}
+_LOCAL_MODES = ("local", "brain", "ollama", "lmstudio", "vllm")
+_API_MODES = ("api", *_PROVIDER_DEFAULTS.keys())
+
+
+def _resolve_api_provider(mode: str) -> Tuple[str, str, Optional[str]]:
+    """Resolve (base_url, default_model, env_api_key) for cloud API modes."""
+    if mode in _PROVIDER_DEFAULTS:
+        url, default_model, key_vars = _PROVIDER_DEFAULTS[mode]
+        for var in key_vars:
+            val = os.environ.get(var, "").strip()
+            if val:
+                return url, default_model, val
+        return url, default_model, None
+
+    # Generic 'api' mode: auto-detect from whichever provider API key is set.
+    for _prov, (url, default_model, key_vars) in _PROVIDER_DEFAULTS.items():
+        for var in key_vars:
+            val = os.environ.get(var, "").strip()
+            if val:
+                return url, default_model, val
+    return "https://api.openai.com/v1", "gpt-4o-mini", None
+
+
 class LLMClient:
-    """Shared LLM client. mode: 'mock' (offline/deterministic) or 'local' (OpenAI-compatible
-    endpoint: Ollama / LM Studio / vLLM). 'brain' resolves to 'local' here — mode 'brain'
-    belongs to callers routing through this module."""
+    """Shared LLM client supporting:
+    - 'mock': offline deterministic mode
+    - 'local' (or 'brain'/'ollama'/'lmstudio'/'vllm'): local OpenAI-compatible server
+    - 'api' (or 'openai'/'gemini'/'openrouter'/'groq'/'deepseek'/'anthropic'): cloud API models
+    """
 
     def __init__(
         self,
@@ -225,18 +290,48 @@ class LLMClient:
         mock_responses: Optional[Sequence[Any]] = None,
     ):
         resolved = (mode or os.environ.get("NEUROPWN_LLM_MODE") or "mock").strip().lower()
-        if resolved not in ("mock", "local", "brain"):
-            raise LLMError(f"unknown NEUROPWN_LLM_MODE '{resolved}' (expected mock|local|brain)")
-        self.mode = "mock" if resolved == "mock" else "local"
-        self.base_url = (base_url or os.environ.get("NEUROPWN_LLM_BASE_URL")
-                         or "http://localhost:11434/v1").rstrip("/")
-        self.model = model or os.environ.get("NEUROPWN_LLM_MODEL") or "qwen2.5:14b"
-        self.api_key = api_key or os.environ.get("NEUROPWN_LLM_API_KEY") or "local"
+        allowed_modes = ("mock", *_LOCAL_MODES, *_API_MODES)
+        if resolved not in allowed_modes:
+            raise LLMError(
+                f"unknown NEUROPWN_LLM_MODE '{resolved}' "
+                f"(expected mock|local|api|openai|gemini|openrouter|groq|deepseek|anthropic)"
+            )
+        self.provider = resolved
+        if resolved == "mock":
+            self.mode = "mock"
+            default_url = "http://localhost:11434/v1"
+            default_model = "qwen2.5:14b"
+            resolved_key: Optional[str] = "local"
+        elif resolved in _LOCAL_MODES:
+            self.mode = "local"
+            default_url = (
+                "http://localhost:1234/v1" if resolved == "lmstudio"
+                else "http://localhost:8000/v1" if resolved == "vllm"
+                else "http://localhost:11434/v1"
+            )
+            default_model = "qwen2.5:14b"
+            resolved_key = "local"
+        else:
+            self.mode = "api"
+            default_url, default_model, env_key = _resolve_api_provider(resolved)
+            resolved_key = env_key
+
+        self.base_url = (
+            base_url or os.environ.get("NEUROPWN_LLM_BASE_URL") or default_url
+        ).rstrip("/")
+        self.model = model or os.environ.get("NEUROPWN_LLM_MODEL") or default_model
+        explicit_key = (api_key or os.environ.get("NEUROPWN_LLM_API_KEY") or "").strip()
+        self.api_key = explicit_key or (resolved_key or "")
+        if self.mode == "api" and not self.api_key and transport is None:
+            raise LLMError(
+                f"API key required for NEUROPWN_LLM_MODE='{resolved}'. "
+                "Set NEUROPWN_LLM_API_KEY (or OPENAI_API_KEY / GEMINI_API_KEY / "
+                "OPENROUTER_API_KEY / GROQ_API_KEY / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY)."
+            )
         self.timeout = timeout
         self.schemas = schema_registry or SchemaRegistry()
         self.transport = transport
         self._mock_queue: List[Any] = list(mock_responses or [])
-        self.last_warnings: List[str] = []
 
     # -- low-level completion -------------------------------------------- #
 
@@ -268,18 +363,90 @@ class LLMClient:
         parsed_url = urllib.parse.urlsplit(self.base_url)
         if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
             raise LLMError(f"invalid NEUROPWN_LLM_BASE_URL scheme or host: {self.base_url!r}")
-        body: Dict[str, Any] = {
+        is_anthropic = (
+            self.provider == "anthropic"
+            or "api.anthropic.com" in self.base_url.lower()
+        )
+        if is_anthropic:
+            return self._http_anthropic(system_prompt, messages, temperature)
+
+        def _send(use_json_format: bool) -> Dict[str, Any]:
+            body: Dict[str, Any] = {
+                "model": self.model,
+                "temperature": temperature,
+                "messages": [{"role": "system", "content": system_prompt}] + messages,
+            }
+            if use_json_format:
+                body["response_format"] = {"type": "json_object"}
+            headers = {
+                "Content-Type": "application/json",
+                "User-Agent": "NeuroPwn/0.1",
+            }
+            if self.api_key:
+                headers["Authorization"] = f"Bearer {self.api_key}"
+            req = urllib.request.Request(
+                self.base_url + "/chat/completions",
+                data=json.dumps(body).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+
+        try:
+            payload = _send(json_mode)
+        except urllib.error.HTTPError as exc:
+            err_body = ""
+            try:
+                err_body = exc.read().decode("utf-8", errors="replace")[:300]
+            except Exception:
+                pass
+            if json_mode and exc.code == 400 and "response_format" in err_body.lower():
+                try:
+                    payload = _send(False)
+                except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as exc2:
+                    raise LLMConnectionError(
+                        f"{self.mode} LLM endpoint error ({self.base_url}): {exc2}"
+                    ) from exc2
+            else:
+                detail = f" — {err_body}" if err_body else ""
+                raise LLMConnectionError(
+                    f"{self.mode} LLM HTTP {exc.code} ({self.base_url}): {exc.reason}{detail}"
+                ) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise LLMConnectionError(
+                f"{self.mode} LLM endpoint unreachable ({self.base_url}): {exc}. "
+                f"Verify the endpoint/API key or set NEUROPWN_LLM_MODE=mock."
+            ) from exc
+        try:
+            content = payload["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError) as exc:
+            raise LLMConnectionError(f"unexpected /chat/completions response: {exc}") from exc
+        return content, dict(payload.get("usage") or {})
+
+    def _http_anthropic(self, system_prompt: str, messages: List[Dict[str, str]],
+                        temperature: float) -> Tuple[str, Dict[str, Any]]:
+        endpoint = (
+            self.base_url + "/messages"
+            if self.base_url.endswith("/v1")
+            else self.base_url + "/v1/messages"
+        )
+        body = {
             "model": self.model,
+            "max_tokens": 4096,
             "temperature": temperature,
-            "messages": [{"role": "system", "content": system_prompt}] + messages,
+            "system": system_prompt,
+            "messages": messages,
         }
-        if json_mode:
-            body["response_format"] = {"type": "json_object"}
         req = urllib.request.Request(
-            self.base_url + "/chat/completions",
+            endpoint,
             data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json",
-                     "Authorization": f"Bearer {self.api_key}"},
+            headers={
+                "Content-Type": "application/json",
+                "User-Agent": "NeuroPwn/0.1",
+                "x-api-key": self.api_key,
+                "anthropic-version": "2023-06-01",
+            },
             method="POST",
         )
         try:
@@ -287,13 +454,15 @@ class LLMClient:
                 payload = json.loads(resp.read().decode("utf-8"))
         except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as exc:
             raise LLMConnectionError(
-                f"local LLM endpoint unreachable ({self.base_url}): {exc}. "
-                f"Start the model server or set NEUROPWN_LLM_MODE=mock."
+                f"Anthropic API error ({endpoint}): {exc}"
             ) from exc
         try:
-            content = payload["choices"][0]["message"]["content"] or ""
-        except (KeyError, IndexError, TypeError) as exc:
-            raise LLMConnectionError(f"unexpected /chat/completions response: {exc}") from exc
+            blocks = payload.get("content") or []
+            content = "".join(
+                str(b.get("text") or "") for b in blocks if isinstance(b, dict)
+            )
+        except (AttributeError, TypeError) as exc:
+            raise LLMConnectionError(f"unexpected Anthropic response: {exc}") from exc
         return content, dict(payload.get("usage") or {})
 
     # -- public generation APIs ------------------------------------------ #
@@ -361,10 +530,7 @@ class LLMClient:
             return ["final answer must carry a string 'agent' key"]
         if agent != schema_key:
             return [f"final answer 'agent' is '{agent}' but this agent's schema is '{schema_key}'"]
-        errors, warnings = self.schemas.validate(schema_key, obj)
-        self.last_warnings = list(warnings)
-        for warning in warnings:
-            _LOGGER.warning("schema warning (%s): %s", schema_key, warning)
+        errors, _warnings = self.schemas.validate(schema_key, obj)
         return errors
 
 

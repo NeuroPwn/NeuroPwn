@@ -197,14 +197,28 @@ class AgentLoader:
         )
 
     def build_system_prompt(self, spec: AgentSpec) -> str:
-        return (
+        parts = [
             "<system_guardrails>\n"
             f"{self.guardrails}\n"
-            "</system_guardrails>\n\n"
+            "</system_guardrails>",
             "<agent_definition>\n"
             f"{spec.body}\n"
-            "</agent_definition>"
-        )
+            "</agent_definition>",
+        ]
+        if spec.name == "verifier_agent":
+            rules_path = self.agents_dir.parent / "verification" / "rules" / "always_rejected.md"
+            if rules_path.is_file():
+                try:
+                    rules_text = rules_path.read_text(encoding="utf-8").strip("\n")
+                    if rules_text:
+                        parts.append(
+                            "<always_rejected_rules>\n"
+                            f"{rules_text}\n"
+                            "</always_rejected_rules>"
+                        )
+                except OSError:
+                    pass
+        return "\n\n".join(parts)
 
 
 # --------------------------------------------------------------------------- #

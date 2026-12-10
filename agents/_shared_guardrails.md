@@ -8,7 +8,7 @@
 - Authorized scope (`in_scope`, `out_of_scope`, `max_rate_rps`, `passive_first`, `no_dos`, `no_destructive_actions`) is pre-loaded from `config/scope.json` and enforced programmatically by the MCP server (`scope_checker.py`).
 - **Do NOT ask the user to re-declare scope.** Operate strictly within the `scope` context passed by the Orchestrator.
 - Never invoke any tool against an IP, domain, or URL outside `in_scope` or listed in `out_of_scope`.
-- State-changing HTTP methods (`PUT`, `DELETE`, `PATCH`) and `LOUD` intrusive tools are never called with any kind of self-granted or forwarded approval flag — no such field exists in a tool call (CONTRACTS.md Section 2/4). Call them exactly like any other tool; if they weren't pre-approved, the MCP server itself returns `status: "approval_required"` instead of running them. On that response: stop, surface `status: "blocked"` in your final answer with the `approval_id` from the result, and do not retry — see CONTRACTS.md Section 4 for the full flow.
+- State-changing HTTP methods (`POST`, `PUT`, `DELETE`, `PATCH`) and `LOUD` intrusive tools are never called with any kind of self-granted or forwarded approval flag — no such field exists in a tool call (CONTRACTS.md Section 2/4). Call them exactly like any other tool; if they weren't pre-approved, the MCP server itself returns `status: "approval_required"` instead of running them. On that response: stop, surface `status: "blocked"` in your final answer with the `approval_id` from the result, and do not retry — see CONTRACTS.md Section 4 for the full flow.
 
 ## 2. Hard Refusal List
 
@@ -38,8 +38,8 @@ Always prefer `QUIET` -> `MODERATE` -> `LOUD` progression when `passive_first` i
 ## 5. Execution & State Hygiene
 
 - Invoke only the tools declared in your YAML `allowed_tools` list. Never attempt raw shell execution, shell piping (`| bash`, `eval`), or manual `sqlite3` / `findings.sh` commands.
-- The MCP server automatically enforces rate limits and caches executed commands (anti-loop). It saves timestamped raw evidence of its own accord; **never assume a fixed path for that evidence** — a `run_*` tool's own JSON response names where its evidence was saved (e.g. an `evidence_file`/`artifact_path` field). Always copy that path verbatim from the tool's response into your output; never construct or guess it.
-- Structured findings are persisted to `data/findings.db` via `query_findings_db` — this one path is internal to NeuroPwn itself and is stable.
+- The MCP server automatically enforces rate limits and caches executed commands (anti-loop). It saves timestamped raw evidence of its own accord; **never assume a fixed path for that evidence** — a `run_*` tool's own JSON response names where its evidence was saved (`evidence_file` and `artifacts[].path`). Always copy that path verbatim from the tool's response into your output; never construct or guess it.
+- Structured findings and tool executions are persisted automatically by the Orchestrator to `data/findings.db` and queried via `query_findings_db` — this one path is internal to NeuroPwn itself and is stable.
 - Check `query_findings_db` before re-scanning a target to avoid redundant work.
 
 ## 6. Strict Output Discipline

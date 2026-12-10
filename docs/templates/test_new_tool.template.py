@@ -98,7 +98,7 @@ def test_pipeline_with_fake_docker_fixture(tmp_path: Path) -> None:
         audit=AuditLogger(storage / "audit.jsonl"),
         artifacts=ArtifactManager(storage, policies),
         normalizer=ResultNormalizer(),
-        resolver=lambda _host: [ipaddress.ip_address("127.0.0.1")],
+        resolver=lambda _host: {ipaddress.ip_address("127.0.0.1")},
         mock_mode=False,
     )
     try:

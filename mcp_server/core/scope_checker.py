@@ -29,8 +29,7 @@ PORT_ITEM_RE = re.compile(r"^(\d{1,5})(?:-(\d{1,5}))?$")
 OCTET_RE = re.compile(r"^(0|[1-9]\d{0,2})$")
 NUMERIC_OR_HEX_LABEL_RE = re.compile(r"^(\d+|0[xX][0-9a-fA-F]+)$")
 
-# ARTEX sandbox/never.go parity: non-routable / metadata / unspecified ranges
-# that must never be reachable even via CIDR rules, NAT64, or 6to4 tunneling.
+# Permanently blocked non-routable / cloud-metadata / unspecified ranges (even via CIDR/NAT64/6to4).
 _NEVER_ALLOW_NETS: tuple[IPNet, ...] = tuple(
     ipaddress.ip_network(cidr)
     for cidr in (
@@ -478,22 +477,21 @@ class ScopeChecker:
                 "(metadata/link-local/unspecified/multicast).",
             )
         embedded = _embedded_ipv4(ip)
-        if embedded is not None:
-            if (
-                self._ip_in_nets(embedded, _NEVER_ALLOW_NETS)
-                or self._ip_in_nets(embedded, _RESTRICTED_SPECIAL_NETS)
-                or embedded.is_link_local
-                or embedded.is_multicast
-                or embedded.is_unspecified
-                or embedded.is_loopback
-                or embedded.is_private
-                or embedded.is_reserved
-                or not embedded.is_global
-            ):
-                raise ScopeDenied(
-                    ErrorCode.SCOPE_DENIED,
-                    f"IPv6 transition address '{ip}' embeds non-public IPv4 '{embedded}'.",
-                )
+        if embedded is not None and (
+            self._ip_in_nets(embedded, _NEVER_ALLOW_NETS)
+            or self._ip_in_nets(embedded, _RESTRICTED_SPECIAL_NETS)
+            or embedded.is_link_local
+            or embedded.is_multicast
+            or embedded.is_unspecified
+            or embedded.is_loopback
+            or embedded.is_private
+            or embedded.is_reserved
+            or not embedded.is_global
+        ):
+            raise ScopeDenied(
+                ErrorCode.SCOPE_DENIED,
+                f"IPv6 transition address '{ip}' embeds non-public IPv4 '{embedded}'.",
+            )
 
     def _check_direct_ip(self, ip: IPAddr) -> None:
         self._check_never_allowed(ip)
@@ -531,7 +529,10 @@ class ScopeChecker:
         explicitly_allowed = self._ip_in_nets(ip, self._allow_nets)
         if explicitly_allowed:
             if embedded is not None:
-                self._check_special_use_ip(embedded, explicitly_allowed=self._ip_in_nets(embedded, self._allow_nets))
+                self._check_special_use_ip(
+                    embedded,
+                    explicitly_allowed=self._ip_in_nets(embedded, self._allow_nets),
+                )
             return
         self._check_special_use_ip(ip, explicitly_allowed=False)
 
@@ -539,10 +540,8 @@ class ScopeChecker:
         self._check_never_allowed(ip)
         embedded = _embedded_ipv4(ip)
         if embedded is not None:
-            self._check_special_use_ip(
-                embedded,
-                explicitly_allowed=explicitly_allowed and self._ip_in_nets(embedded, self._allow_nets),
-            )
+            emb_allowed = explicitly_allowed and self._ip_in_nets(embedded, self._allow_nets)
+            self._check_special_use_ip(embedded, explicitly_allowed=emb_allowed)
         if explicitly_allowed:
             return
         if ip.is_reserved or self._ip_in_nets(ip, _RESTRICTED_SPECIAL_NETS):

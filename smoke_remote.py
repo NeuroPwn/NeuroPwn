@@ -21,14 +21,15 @@ request = {
     },
 }
 out = execute_tool_call(request)
+vulns = (out.get("result") or {}).get("vulnerabilities") or []
 result = {
     "tool": out.get("tool"),
     "status": out.get("status"),
-    "cves": [r["cve_id"] for r in out.get("result", {}).get("vulnerabilities", [])],
-    "transport_error": out.get("meta", {}).get("transport_error"),
+    "cves": [r["cve_id"] for r in vulns if isinstance(r, dict) and r.get("cve_id")],
+    "transport_error": (out.get("meta") or {}).get("transport_error"),
     "note": "This receipt is cross-device evidence only when actually run on a second authorized device.",
 }
 print(json.dumps(result, indent=2))
 raise SystemExit(
-    out.get("status") != "success" or "CVE-2021-44228" not in result["cves"]
+    1 if (out.get("status") != "success" or "CVE-2021-44228" not in result["cves"]) else 0
 )

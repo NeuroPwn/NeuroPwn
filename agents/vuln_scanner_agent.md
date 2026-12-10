@@ -104,7 +104,9 @@ Return ONLY a single valid JSON object matching `config/output_schemas.json` (`v
       "dynamic_context": ["Linux", "Node.js", "3000"]
     }
   ],
+  "leads": [],
   "mitre_techniques": ["T1595.002", "T1046"],
   "recommended_next_agent": "cve_rag_agent",
   "errors": []
 }
+```

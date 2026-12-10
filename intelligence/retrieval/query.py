@@ -1371,18 +1371,24 @@ class Retriever:
                                 "AND (?=0 OR 'tier_1_authoritative' IN (SELECT value FROM json_each(?))) "
                                 "ORDER BY bm25(chunk_fts) ASC,chunk_fts.chunk_id LIMIT ?"
                             )
+                    fts_col_count = len(db.execute("PRAGMA table_info(chunk_fts)").fetchall()) or 3
                     if self.index.manifest.get('retrieval_quality'):
                         quoted = self.config.lexical_profile=='specificity' and context is not None and not technical_specificity(text,context)
-                        weights='0,0,1,0' if quoted else '0,2,1,3'
+                        if fts_col_count <= 3:
+                            weights = '0,0,1' if quoted else '0,2,1'
+                        else:
+                            pad = ',0' * (fts_col_count - 4)
+                            weights = ('0,0,1,0' + pad) if quoted else ('0,2,1,3' + pad)
                         fts_sql = fts_sql.replace('bm25(chunk_fts)', 'bm25(chunk_fts,'+weights+')')
                         response.routing['lexical_fields']='quoted_passage' if quoted else 'source_context'
                     lexical = self._lexical_candidates(db, fts_sql, fts_params)
                     if self.config.literal_grounding and literal_scope['anchors']:
                         anchor_ids=[]
                         allowed=[cid for cid in eligible_ids if not literal_scope['sources'] or rows[cid]['source_id'] in literal_scope['sources']]
+                        anchor_weights = '0,0,1' + (',0' * max(0, fts_col_count - 3))
                         for anchor in literal_scope['anchors'][:4]:
                             expr='text : "'+' '.join(re.findall(r'\w+',anchor))+'"'
-                            sql='SELECT chunk_id FROM chunk_fts WHERE chunk_fts MATCH ? AND chunk_id IN (SELECT value FROM json_each(?)) ORDER BY bm25(chunk_fts,0,0,1,0),chunk_id LIMIT 12'
+                            sql='SELECT chunk_id FROM chunk_fts WHERE chunk_fts MATCH ? AND chunk_id IN (SELECT value FROM json_each(?)) ORDER BY bm25(chunk_fts,'+anchor_weights+'),chunk_id LIMIT 12'
                             anchor_ids.extend(self._lexical_candidates(db,sql,[expr,json.dumps(allowed)]))
                         lexical=list(dict.fromkeys([*lexical,*anchor_ids]))
                         response.routing['literal_anchor_candidate_count']=len(set(anchor_ids))
@@ -1497,10 +1503,17 @@ class Retriever:
                 response.routing["reranker"] = self.config.reranker.metadata.get("name", "enabled")
                 response.evidence = self._build_evidence_items(ranked_with_ce, rows, method + "+rerank", top_k)
                 if self.config.align_evidence_gate:
+                    prior_status = suff_status
+                    prior_state = response.evidence_state
+                    prior_suff = dict(response.sufficiency)
                     suff_status, response.evidence_state, response.sufficiency, note = self._assess_prose_sufficiency(
                         effective_mode=eff_mode, fixture=is_fixture, tokens=classified['content_tokens'], rows=rows,
-                        ranked_ids=[e.chunk_id for e in response.evidence], semantic_pairs=semantic_pairs,
+                        ranked_ids=[e.chunk_id for e in response.evidence], semantic_pairs=scored_pairs,
                         lexical_ids=lexical, evidence_limit=top_k, spell_corrections=spell_map)
+                    if prior_status == 'partial' and suff_status == 'ok' and 'missing_control_anchors' in prior_suff:
+                        suff_status = prior_status
+                        response.evidence_state = prior_state
+                        response.sufficiency['missing_control_anchors'] = prior_suff['missing_control_anchors']
                     if note:
                         response.limitations.append(note)
                     if suff_status == 'no_evidence':

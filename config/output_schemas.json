@@ -9,6 +9,8 @@
       "opsec_level": "QUIET | MODERATE | LOUD",
       "summary": "string",
       "recommended_next_agent": "string | null",
+      "action_required": "string | null",
+      "approval_id": "string | null",
       "errors": ["string"]
     }
   },
@@ -22,7 +24,8 @@
             "target_agent": "string",
             "task": "string",
             "reason": "string",
-            "requires_approval": "boolean"
+            "requires_approval": "boolean",
+            "lead_ids": ["string"]
           }
         ],
         "active_lead_ids": ["string"]
@@ -63,7 +66,8 @@
           {
             "host": "string",
             "service_or_tech": "string",
-            "version": "string"
+            "version": "string | null",
+            "dynamic_context": ["string"]
           }
         ],
         "leads": [
@@ -105,7 +109,16 @@
             "finding_id": "string",
             "service_or_tech": "string",
             "version": "string | null",
-            "suspected_keyword": "string"
+            "suspected_keyword": "string",
+            "dynamic_context": ["string"]
+          }
+        ],
+        "leads": [
+          {
+            "title": "string",
+            "target": "string",
+            "priority": "critical | high | medium | low",
+            "suggested_agent": "string"
           }
         ],
         "mitre_techniques": ["string"]
@@ -139,7 +152,7 @@
             "method": "string",
             "preliminary_severity": "critical | high | medium | low | info",
             "tool_used": "string",
-            "poc_request": "string",
+            "poc_request": "string | object",
             "evidence_excerpt": "string",
             "confirmation_marker": "string",
             "dual_perspective": {
@@ -154,7 +167,16 @@
             "finding_id": "string",
             "service_or_tech": "string",
             "version": "string | null",
-            "suspected_keyword": "string"
+            "suspected_keyword": "string",
+            "dynamic_context": ["string"]
+          }
+        ],
+        "leads": [
+          {
+            "title": "string",
+            "target": "string",
+            "priority": "critical | high | medium | low",
+            "suggested_agent": "string"
           }
         ],
         "mitre_techniques": ["string"]
@@ -179,7 +201,7 @@
             "endpoint": "string",
             "method": "string",
             "preliminary_severity": "critical | high | medium | low | info",
-            "poc_request": "string",
+            "poc_request": "string | object",
             "evidence_excerpt": "string",
             "confirmation_marker": "string",
             "dual_perspective": {
@@ -194,7 +216,16 @@
             "finding_id": "string",
             "service_or_tech": "string",
             "version": "string | null",
-            "suspected_keyword": "string"
+            "suspected_keyword": "string",
+            "dynamic_context": ["string"]
+          }
+        ],
+        "leads": [
+          {
+            "title": "string",
+            "target": "string",
+            "priority": "critical | high | medium | low",
+            "suggested_agent": "string"
           }
         ],
         "mitre_techniques": ["string"]
@@ -203,6 +234,33 @@
     "cve_rag_agent": {
       "extends": "common_envelope",
       "fields": {
+        "enriched_cves": [
+          {
+            "finding_id": "string | null",
+            "query_product": "string",
+            "query_version": "string | null",
+            "cve_id": "string (exact CVE-YYYY-NNNN or 'N/A (Not found in local CVE cache)')",
+            "published_year": "integer | null",
+            "cvss_score": "number | null",
+            "severity": "critical | high | medium | low | unknown",
+            "affected_versions": "string | null",
+            "cwe_id": "string | null",
+            "exploit_reference": "string | null",
+            "remediation": "string | null",
+            "source_db": "sqlite_cve_cache | native_intelligence | remote_rag | not_found"
+          }
+        ],
+        "matched_scenarios": [
+          {
+            "title": "string",
+            "source_doc": "string",
+            "relevance_score": "number",
+            "extracted_payloads": ["string"],
+            "recommended_attack_vectors": ["string"]
+          }
+        ]
+      },
+      "optional_fields": {
         "findings": [
           {
             "cve_id": "string",
@@ -220,33 +278,7 @@
         ],
         "no_data": "boolean",
         "confidence": "string",
-        "action_required": "string | null",
-        "sources": ["string"],
-        "enriched_cves": [
-          {
-            "finding_id": "string | null",
-            "query_product": "string",
-            "query_version": "string | null",
-            "cve_id": "string (exact CVE-YYYY-NNNN or 'N/A (Not found in local cache)')",
-            "published_year": "integer | null",
-            "cvss_score": "number | null",
-            "severity": "critical | high | medium | low | unknown",
-            "affected_versions": "string | null",
-            "cwe_id": "string | null",
-            "exploit_reference": "string | null",
-            "remediation": "string | null",
-            "source_db": "sqlite_cve_cache | not_found"
-          }
-        ],
-        "matched_scenarios": [
-          {
-            "title": "string",
-            "source_doc": "string",
-            "relevance_score": "number",
-            "extracted_payloads": ["string"],
-            "recommended_attack_vectors": ["string"]
-          }
-        ]
+        "sources": ["string"]
       }
     },
     "verifier_agent": {
@@ -282,7 +314,7 @@
         "verified_cves": [
           {
             "cve_id": "string",
-            "published_year": "integer | null",
+            "published_year": "integer | string | null",
             "cvss_score": "number | null",
             "finding_title": "string"
           }

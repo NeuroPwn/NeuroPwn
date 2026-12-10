@@ -134,7 +134,9 @@ def resolve_user(policies: Policies) -> str:
             getgid = getattr(os, "getgid", None)
             if getuid is None or getgid is None:
                 raise DockerExecutionError("Host uid/gid unavailable on this platform.")
-            resolved = f"{getuid()}:{getgid()}"
+            uid_val = getuid()
+            gid_val = getgid()
+            resolved = DEFAULT_DESKTOP_USER if uid_val == 0 else f"{uid_val}:{gid_val}"
         else:
             resolved = DEFAULT_DESKTOP_USER
     else:
@@ -142,6 +144,8 @@ def resolve_user(policies: Policies) -> str:
 
     if not UID_GID_RE.match(resolved):
         raise DockerExecutionError(f"Invalid resolved Docker user specification: {resolved!r}")
+    if int(resolved.split(":", 1)[0]) == 0:
+        raise DockerExecutionError(f"Root container user is forbidden: {resolved!r}")
     return resolved
 
 
@@ -180,6 +184,8 @@ def build_docker_command(
         raise DockerExecutionError(f"Invalid execution_id for container name: {execution_id!r}")
     if not UID_GID_RE.match(user):
         raise DockerExecutionError(f"Invalid container user format: {user!r}")
+    if int(user.split(":", 1)[0]) == 0:
+        raise DockerExecutionError(f"Root container user is forbidden: {user!r}")
 
     manifest = job.manifest
     if manifest.kind != ToolKind.DOCKER:
@@ -789,7 +795,6 @@ class DockerExecutor:
         if (
             not runner_out.timed_out
             and is_file_mode
-            and not stdout_text.strip()
             and out_dir is not None
             and self.artifacts is not None
             and job.manifest.output is not None
@@ -806,7 +811,7 @@ class DockerExecutor:
             for artifact in artifacts:
                 if artifact.path.rsplit("/", 1)[-1] == expected_name:
                     content = self.artifacts.read_artifact_text(artifact)
-                    if content is not None:
+                    if content is not None and content.strip():
                         stdout_text = content
                     break
 

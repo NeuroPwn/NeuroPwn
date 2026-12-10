@@ -674,9 +674,17 @@ def _rpc_error(req_id: Any, code: int, message: str) -> Dict[str, Any]:
 
 def handle_rpc(request: Dict[str, Any], db_path: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Dispatch one JSON-RPC message (None = notification, no response)."""
+    if not isinstance(request, dict):
+        return _rpc_error(None, -32600, "invalid request")
     req_id = request.get("id")
     method = request.get("method", "")
-    params = request.get("params") or {}
+    if not isinstance(method, str):
+        return _rpc_error(req_id, -32600, "invalid method")
+    params = request.get("params")
+    if params is None:
+        params = {}
+    elif not isinstance(params, dict):
+        return _rpc_error(req_id, -32602, "invalid params")
 
     if req_id is None and method.startswith("notifications/"):
         return None
@@ -714,6 +722,13 @@ def handle_rpc(request: Dict[str, Any], db_path: Optional[str] = None) -> Option
 
 def serve_stdio(db_path: Optional[str] = None) -> None:
     """Run the MCP server loop: read JSON-RPC from stdin, write replies to stdout."""
+    for stream in (sys.stdin, sys.stdout):
+        reconf = getattr(stream, "reconfigure", None)
+        if callable(reconf):
+            try:
+                reconf(encoding="utf-8")
+            except Exception:
+                pass
     log.info("mcp tool %s serving on stdio (db=%s)", SERVER_INFO["version"],
              resolve_db_path(db_path))
     for line in sys.stdin:
@@ -730,7 +745,7 @@ def serve_stdio(db_path: Optional[str] = None) -> None:
         if response is not None:
             print(json.dumps(response, ensure_ascii=False))
             sys.stdout.flush()
-        if request.get("method") == "shutdown":
+        if isinstance(request, dict) and request.get("method") == "shutdown":
             break
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-from mcp_server.parsers.base import ParseError
+from mcp_server.parsers import ParseError
 
 if TYPE_CHECKING:
     from mcp_server.parsers import ParseContext

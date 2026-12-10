@@ -5,6 +5,7 @@ The original Team CLI and bridges are unchanged. Only RAG and Memory are enabled
 """
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from memory.db_manager import AGENTS, DatabaseManager, dispatch_memory_tool
 from memory.lead_board import LeadBoard
 from .contracts import ToolCallValidationError, validate_tool_call
 from .remote_client import remote_search
+
+MAX_STORED_RAG_BYTES = 60_000
 
 
 class LocalRagGateway(ToolGateway):
@@ -75,10 +78,32 @@ class LocalRagGateway(ToolGateway):
         # Pre-dispatch/transport/ambiguous failures must not become executed scans.
         if result.get("status") not in {"success", "no_data"}:
             return result
-        count = len(result["result"]["vulnerabilities"])
+        vulns = (result.get("result") or {}).get("vulnerabilities") or []
+        count = len(vulns)
         summary = f"RAG retrieval returned {count} source records; target exposure unverified."
         execution = self.db.record_execution(self.target, tool, call["arguments"], summary, tool_status="success", source_agent=ctx.agent_name)
-        self.db.record_finding(execution, verdict="UNPROVEN", cve_rag_data=result)
+        stored_rag: dict = result
+        if len(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > MAX_STORED_RAG_BYTES:
+            stored_rag = {
+                "tool": result.get("tool"),
+                "status": result.get("status"),
+                "truncated": True,
+                "result": {
+                    "vulnerabilities": [
+                        {
+                            "cve_id": v.get("cve_id"),
+                            "severity": v.get("severity"),
+                            "cvss": v.get("cvss") if "cvss" in v else v.get("cvss_score"),
+                            "published_year": v.get("published_year"),
+                            "cwe_id": v.get("cwe_id"),
+                        }
+                        for v in vulns[:25]
+                        if isinstance(v, dict)
+                    ],
+                },
+                "meta": result.get("meta") or {},
+            }
+        self.db.record_finding(execution, verdict="UNPROVEN", cve_rag_data=stored_rag)
         return result
 
     def ingest_leads(self, *, source_agent, leads):

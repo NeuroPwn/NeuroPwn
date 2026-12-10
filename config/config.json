@@ -1,4 +1,40 @@
 {
-  "schema_version": 1,
-  "note": "NeuroPwn default configuration placeholder; active scope lives in config/scope.json and MCP policies in mcp_server/config/policies.json."
+  "version": "1.0",
+  "llm": {
+    "mode": "local",
+    "base_url": "http://localhost:11434/v1",
+    "model": "qwen2.5:14b",
+    "timeout_s": 120,
+    "supported_modes": [
+      "local",
+      "ollama",
+      "lmstudio",
+      "vllm",
+      "api",
+      "openai",
+      "gemini",
+      "openrouter",
+      "groq",
+      "deepseek",
+      "anthropic",
+      "mock"
+    ]
+  },
+  "rag": {
+    "mode": "sqlite",
+    "remote_api_url_env": "RAG_API_URL",
+    "remote_api_key_env": "RAG_API_KEY",
+    "request_timeout_s": 30,
+    "supported_modes": ["remote", "local", "sqlite"]
+  },
+  "storage": {
+    "findings_db": "data/findings.db",
+    "evidence_dir": "data/evidence",
+    "reports_dir": "data/reports"
+  },
+  "mcp": {
+    "scope_file": "config/scope.json",
+    "policies_file": "mcp_server/config/policies.json",
+    "tools_manifest": "mcp_server/config/tools.jsonl"
+  }
 }

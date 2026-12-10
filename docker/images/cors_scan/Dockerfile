@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
-RUN apk add --no-cache python3 ca-certificates && update-ca-certificates
+RUN apk add --no-cache python3=3.12.16-r0 ca-certificates=20261020-r0 && update-ca-certificates
 COPY cors_scan.py /opt/app/cors_scan.py
 RUN printf '%s\n' \
 '#!/bin/sh' \

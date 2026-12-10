@@ -45,6 +45,7 @@ def _probe(url: str, method: str, origin: str, extra_headers: dict[str, str]) ->
     req = urllib.request.Request(url, headers=headers, method=method)
     ctx = ssl.create_default_context()
     opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
         _NoRedirectHandler(),
         urllib.request.HTTPSHandler(context=ctx),
     )

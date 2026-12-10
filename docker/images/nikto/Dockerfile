@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
-RUN apk add --no-cache perl git ca-certificates \
+RUN apk add --no-cache perl=5.40.4-r0 perl-net-ssleay perl-io-socket-ssl git=2.47.3-r0 ca-certificates=20261020-r0 \
  && update-ca-certificates \
  && git clone --depth 1 --branch 2.5.0 https://github.com/sullo/nikto.git /opt/nikto \
  && rm -rf /opt/nikto/.git \

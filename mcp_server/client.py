@@ -204,7 +204,17 @@ class NeuroPwnClient:
         candidates: list[Path] = []
         if self.scope_file is not None:
             candidates.append(self.scope_file)
-        candidates.extend([self.config_dir / "scope.json", self.config_dir / "scope.example.json"])
+        env_scope = os.environ.get("NEUROPWN_SCOPE_FILE", "").strip()
+        if env_scope:
+            p = Path(env_scope).expanduser()
+            candidates.append(p if p.is_absolute() else (REPO_ROOT / p))
+        candidates.extend(
+            [
+                self.config_dir / "scope.json",
+                REPO_ROOT / "config" / "scope.json",
+                self.config_dir / "scope.example.json",
+            ]
+        )
         for candidate in candidates:
             if candidate.exists():
                 return load_scope(candidate)

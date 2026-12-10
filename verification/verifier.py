@@ -41,117 +41,125 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Dict, Optional
 
-# verifier.py deliberately reuses poc_bundler's redaction/HTTP-reconstruction
-# helpers and ToolCaller interface rather than duplicating them -- "verify"
-# is a second step on top of "capture", not a parallel, independent module.
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import poc_bundler as pb  # noqa: E402
+try:
+    from . import poc_bundler as pb
+except ImportError:
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import poc_bundler as pb  # type: ignore[no-redef]
 
 BASE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BASE_DIR.parent
 EVIDENCE_ROOT = pb.EVIDENCE_ROOT
-_FORBIDDEN_REPLAY_KEYS = frozenset({"approve", "approved", "approval_id", "force", "scope", "engagement_id"})
 
 
-def _resolve_safe_bundle_dir(evidence_bundle_path: Any) -> Path:
-    """Resolve evidence_bundle_path strictly inside data/evidence/ without traversal or symlinks."""
+_FORBIDDEN_REPLAY_KEYS = frozenset({
+    "approve", "approved", "approval_id", "force", "scope", "engagement_id"
+})
+
+
+def _resolve_confined_bundle_dir(evidence_bundle_path: str) -> Path:
+    """Resolve evidence_bundle_path strictly inside EVIDENCE_ROOT; reject '..', abs paths, symlinks."""
     if not isinstance(evidence_bundle_path, str) or not evidence_bundle_path.strip():
         raise ValueError("evidence_bundle_path must be a non-empty relative path")
     raw = evidence_bundle_path.strip()
     if "\\" in raw or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
         raise ValueError("evidence_bundle_path contains unsafe characters")
-    candidate = Path(raw)
-    if candidate.is_absolute() or (candidate.parts and ":" in candidate.parts[0]) or ".." in candidate.parts:
-        raise ValueError("evidence_bundle_path must be a relative path without '..'")
-    joined = PROJECT_ROOT / candidate
+    norm = raw.rstrip("/")
+    if not norm:
+        raise ValueError("evidence_bundle_path must be a non-empty relative path")
+    rel = PurePosixPath(norm)
+    if rel.is_absolute() or ":" in norm or ".." in rel.parts:
+        raise PermissionError(f"unsafe evidence_bundle_path rejected: {evidence_bundle_path!r}")
+    joined = PROJECT_ROOT.joinpath(*rel.parts)
     pb.ensure_no_symlinks_to(PROJECT_ROOT, joined)
-    resolved = joined.resolve()
-    evidence_root_resolved = EVIDENCE_ROOT.resolve()
-    if not resolved.is_relative_to(evidence_root_resolved) or resolved == evidence_root_resolved:
-        raise ValueError("evidence_bundle_path escapes data/evidence/")
-    return resolved
+    ev_resolved = EVIDENCE_ROOT.resolve()
+    cand_resolved = joined.resolve()
+    if not cand_resolved.is_relative_to(ev_resolved) or cand_resolved == ev_resolved:
+        raise PermissionError(
+            f"evidence_bundle_path must reside inside data/evidence/: {evidence_bundle_path!r}"
+        )
+    return cand_resolved
 
 
-def _load_bundle_meta(evidence_bundle_path: str) -> Dict[str, Any]:
-    bundle_dir = _resolve_safe_bundle_dir(evidence_bundle_path)
+def _load_bundle_meta(bundle_dir: Path) -> Dict[str, Any]:
     meta_path = bundle_dir / "meta.json"
     pb.ensure_no_symlinks_to(PROJECT_ROOT.resolve(), meta_path)
     if not meta_path.is_file():
-        raise FileNotFoundError(f"no meta.json at {meta_path}")
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    if not isinstance(meta, dict) or not isinstance(meta.get("replay_arguments"), dict):
+        raise FileNotFoundError(f"no regular meta.json in {bundle_dir.name}")
+    parsed = json.loads(meta_path.read_text(encoding="utf-8"))
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("replay_arguments"), dict):
         raise ValueError("invalid bundle meta.json: missing replay_arguments object")
-    if any(k in _FORBIDDEN_REPLAY_KEYS for k in meta["replay_arguments"]):
+    if any(k in _FORBIDDEN_REPLAY_KEYS for k in parsed["replay_arguments"]):
         raise ValueError("unsafe replay_arguments in bundle meta.json")
-    return meta
+    return parsed
 
 
-def _load_original_response(evidence_bundle_path: str) -> str:
-    bundle_dir = _resolve_safe_bundle_dir(evidence_bundle_path)
+def _load_original_response(bundle_dir: Path) -> str:
     resp_path = bundle_dir / "response.http"
     pb.ensure_no_symlinks_to(PROJECT_ROOT.resolve(), resp_path)
     if not resp_path.is_file():
-        raise FileNotFoundError(f"no response.http at {resp_path}")
+        raise FileNotFoundError(f"no regular response.http in {bundle_dir.name}")
     return resp_path.read_text(encoding="utf-8")
 
 
-def _replay(call_tool: "pb.ToolCaller", replay_arguments: Dict[str, Any]) -> Dict[str, Any]:
+def _replay(call_tool: "pb.ToolCaller", replay_arguments: Dict[str, Any],
+            *, bypass_dedup: bool = True) -> Dict[str, Any]:
     """One fresh run_curl call, redacted the same way poc_bundler does, so a
     hash/content comparison between original and replay is apples-to-apples.
     Returns {status, redacted_response_http, response_sha256, error, approval}.
     """
-    result = call_tool("run_curl", replay_arguments)
+    call_args = dict(replay_arguments)
+    method = str(call_args.get("method") or "GET").upper()
+    # Prevent MCP 1-hour deduplication cache from short-circuiting read-only replay
+    # while keeping approval-gated state-changing fingerprints unchanged.
+    if bypass_dedup and method in ("GET", "HEAD", "OPTIONS") and "max_body_bytes" not in call_args:
+        call_args["max_body_bytes"] = 19999
+
+    result = call_tool("run_curl", call_args)
+    if not isinstance(result, dict):
+        result = {"status": "error", "error": "run_curl returned non-object result"}
     status = result.get("status", "error")
 
     if status == "approval_required":
-        data_obj = result.get("data") if isinstance(result.get("data"), dict) else {}
-        approval_obj = data_obj.get("approval") or result.get("approval")
-        approval_id = (
-            approval_obj.get("approval_id") if isinstance(approval_obj, dict) else None
-        ) or result.get("approval_id")
-        err_obj = result.get("error") if isinstance(result.get("error"), dict) else {}
-        err_msg = err_obj.get("message") or (
-            f"Human approval required ({approval_id})" if approval_id else "Human approval required"
+        data_obj = result.get("data")
+        approval_obj = (
+            (data_obj.get("approval") if isinstance(data_obj, dict) else None)
+            or result.get("approval")
         )
         return {
             "status": status,
             "redacted_response_http": None,
             "response_sha256": None,
-            "error": err_msg,
+            "error": None,
             "approval": approval_obj,
-            "approval_id": approval_id,
         }
     if status not in pb._SUCCESS_LIKE:
         err = result.get("error") or {}
         msg = err.get("message") if isinstance(err, dict) else str(err)
+        if not msg and isinstance(result.get("errors"), list) and result["errors"]:
+            msg = str(result["errors"][0])
         return {
             "status": status,
             "redacted_response_http": None,
             "response_sha256": None,
             "error": msg or f"run_curl returned status={status!r}",
             "approval": None,
-            "approval_id": None,
         }
 
-    data = result.get("data") if isinstance(result.get("data"), dict) else {}
-    raw_headers = data.get("response_headers") if data.get("response_headers") is not None else (data.get("headers") or {})
-    if not isinstance(raw_headers, dict):
-        raw_headers = {}
-    raw_body = data.get("body_excerpt") if data.get("body_excerpt") is not None else data.get("body")
-    body_text = raw_body if isinstance(raw_body, str) else ("" if raw_body is None else str(raw_body))
+    status_code, raw_headers, raw_body = pb.extract_curl_response(result.get("data"))
     resp_headers, _ = pb.redact_headers(raw_headers)
-    resp_body, _ = pb.redact_body(body_text)
-    response_http = pb.build_response_http(data.get("status_code", 0), resp_headers, resp_body)
+    resp_body, _ = pb.redact_body(raw_body)
+    response_http = pb.build_response_http(status_code, resp_headers, resp_body)
     return {
         "status": status,
         "redacted_response_http": response_http,
         "response_sha256": pb.sha256_of(response_http),
         "error": None,
         "approval": None,
-        "approval_id": None,
     }
 
 
@@ -160,11 +168,29 @@ def verify_poc_bundle(arguments: Dict[str, Any], call_tool: "pb.ToolCaller") -> 
     config/internal_tool_schemas.json's verify_poc_bundle.request shape:
     {evidence_bundle_path, confirmation_marker, negative_control?}.
     """
+    if not isinstance(arguments, dict):
+        return {
+            "status": "invalid_input",
+            "reproduced": False,
+            "marker_in_original": None,
+            "marker_in_replay": None,
+            "baseline_checked": False,
+            "baseline_clean": None,
+            "fresh_response_sha256": None,
+            "approval": None,
+            "errors": ["verify_poc_bundle arguments must be an object"],
+        }
+
     evidence_bundle_path = arguments.get("evidence_bundle_path")
     confirmation_marker = arguments.get("confirmation_marker")
     negative_control = arguments.get("negative_control")
 
-    if not evidence_bundle_path or not confirmation_marker:
+    if (
+        not isinstance(evidence_bundle_path, str)
+        or not evidence_bundle_path.strip()
+        or not isinstance(confirmation_marker, str)
+        or not confirmation_marker
+    ):
         return {
             "status": "invalid_input",
             "reproduced": False,
@@ -178,9 +204,8 @@ def verify_poc_bundle(arguments: Dict[str, Any], call_tool: "pb.ToolCaller") -> 
         }
 
     try:
-        meta = _load_bundle_meta(evidence_bundle_path)
-        original_response_http = _load_original_response(evidence_bundle_path)
-    except ValueError as exc:
+        bundle_dir = _resolve_confined_bundle_dir(evidence_bundle_path)
+    except (PermissionError, ValueError) as exc:
         return {
             "status": "invalid_input",
             "reproduced": False,
@@ -192,7 +217,11 @@ def verify_poc_bundle(arguments: Dict[str, Any], call_tool: "pb.ToolCaller") -> 
             "approval": None,
             "errors": [str(exc)],
         }
-    except (FileNotFoundError, json.JSONDecodeError) as exc:
+
+    try:
+        meta = _load_bundle_meta(bundle_dir)
+        original_response_http = _load_original_response(bundle_dir)
+    except (FileNotFoundError, OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
         return {
             "status": "error",
             "reproduced": False,
@@ -206,9 +235,14 @@ def verify_poc_bundle(arguments: Dict[str, Any], call_tool: "pb.ToolCaller") -> 
         }
 
     marker_in_original = confirmation_marker in original_response_http
+    rel_key = bundle_dir.relative_to(PROJECT_ROOT.resolve()).as_posix()
+    replay_args = pb.get_live_replay_arguments(rel_key, meta["replay_arguments"])
 
-    replay = _replay(call_tool, meta["replay_arguments"])
+    replay = _replay(call_tool, replay_args, bypass_dedup=True)
     if replay["status"] == "approval_required":
+        appr = replay["approval"]
+        appr_id = appr.get("approval_id") if isinstance(appr, dict) else None
+        appr_errs = [f"human approval required ({appr_id})"] if appr_id else ["human approval required"]
         out: Dict[str, Any] = {
             "status": "approval_required",
             "reproduced": False,
@@ -217,11 +251,11 @@ def verify_poc_bundle(arguments: Dict[str, Any], call_tool: "pb.ToolCaller") -> 
             "baseline_checked": False,
             "baseline_clean": None,
             "fresh_response_sha256": None,
-            "approval": replay["approval"],
-            "errors": [replay["error"] or "Human approval required"],
+            "approval": appr,
+            "errors": appr_errs,
         }
-        if replay.get("approval_id"):
-            out["approval_id"] = replay["approval_id"]
+        if appr_id:
+            out["approval_id"] = appr_id
         return out
     if replay["status"] not in pb._SUCCESS_LIKE:
         return {

@@ -20,12 +20,25 @@ dev = [
     "ruff>=0.8.0",
     "jsonschema==4.26.0",
 ]
+api = [
+    "fastapi>=0.110.0",
+    "uvicorn>=0.29.0",
+    "httpx>=0.27.0",
+]
+rag = [
+    "PyYAML>=6.0",
+    "numpy>=1.26.0",
+    "packaging>=24.0",
+    "ijson>=3.2.0",
+    "univers>=30.11.0",
+    "semantic_version>=2.10.0",
+]
 
 [tool.setuptools.packages.find]
-include = ["mcp_server*"]
+include = ["mcp_server*", "core*", "memory*", "intelligence*", "verification*", "reporting*"]
 
 [tool.pytest.ini_options]
-testpaths = ["mcp_server/tests"]
+testpaths = ["mcp_server/tests", "tests"]
 pythonpath = ["."]
 markers = [
     "docker: tests requiring a local Docker Engine and built tool images (skipped unless NEUROPWN_LIVE_TESTS=1)",
