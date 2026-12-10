@@ -899,6 +899,7 @@ class DockerPolicy(BaseModel):
     network_mode: Literal["bridge", "host"] = "bridge"
     add_host_gateway: bool = False
     user: str = Field(default="auto", pattern=DOCKER_USER_RE.pattern)
+    egress_proxy: str | None = Field(default=None, pattern=r"^(https?|socks5h?)://[^\s]+$")
 
 
 class EvidencePolicy(BaseModel):
