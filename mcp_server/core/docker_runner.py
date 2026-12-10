@@ -281,6 +281,20 @@ def build_docker_command(
     if policies.docker.add_host_gateway:
         cmd.extend(["--add-host", "host.docker.internal:host-gateway"])
 
+    if manifest.network != "none" and policies.docker.egress_proxy:
+        proxy_url = policies.docker.egress_proxy
+        if _has_unsafe_chars(proxy_url):
+            raise DockerExecutionError("Unsafe control characters in docker.egress_proxy.")
+        for env_key in (
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
+        ):
+            cmd.extend(["-e", f"{env_key}={proxy_url}"])
+
     if job.dns_pins:
         cmd.extend(_build_dns_pin_args(job.dns_pins))
 

@@ -47,7 +47,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
+import stat
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -413,21 +415,31 @@ def parse_poc_request(raw_poc: Any, target: Optional[str]) -> Tuple[str, Optiona
     return "GET", None, {}, None
 
 
+def _is_symlink_path(path: Path) -> bool:
+    try:
+        return stat.S_ISLNK(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def ensure_no_symlinks_to(anchor: Path, target_path: Path) -> None:
+    """Reject any symlink along target_path under anchor (defense against symlink escapes)."""
+    cur = anchor
+    rel = target_path.relative_to(anchor)
+    for part in rel.parts:
+        cur = cur / part
+        if _is_symlink_path(cur):
+            raise ValueError(f"unsafe symlink in evidence path: {cur}")
+
+
 def resolve_safe_bundle_dir(finding_id: str) -> Optional[Path]:
-    """Confine PoC bundle output strictly under EVIDENCE_ROOT without traversal or symlinks."""
-    if not isinstance(finding_id, str) or not _FINDING_ID_RE.fullmatch(finding_id.strip()):
+    """Validate finding_id syntax (no '..', separators, or hidden prefix) and return raw bundle Path."""
+    if not isinstance(finding_id, str):
         return None
-    EVIDENCE_ROOT.mkdir(parents=True, exist_ok=True)
-    if EVIDENCE_ROOT.is_symlink():
+    cleaned = finding_id.strip()
+    if not _FINDING_ID_RE.fullmatch(cleaned) or ".." in cleaned:
         return None
-    root_resolved = EVIDENCE_ROOT.resolve()
-    candidate = EVIDENCE_ROOT / f"poc_{finding_id.strip()}"
-    if candidate.exists() and candidate.is_symlink():
-        return None
-    resolved = candidate.resolve()
-    if not resolved.is_relative_to(root_resolved) or resolved == root_resolved:
-        return None
-    return candidate
+    return EVIDENCE_ROOT / f"poc_{cleaned}"
 
 
 def get_live_replay_arguments(bundle_rel_posix: str, fallback: Dict[str, Any]) -> Dict[str, Any]:
@@ -472,8 +484,8 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
             "errors": ["capture_poc_bundle requires finding_id, target, and poc_request.url"],
         }
 
-    bundle_dir = resolve_safe_bundle_dir(finding_id)
-    if bundle_dir is None:
+    raw_bundle_dir = resolve_safe_bundle_dir(finding_id)
+    if raw_bundle_dir is None:
         return {
             "status": "invalid_input",
             "evidence_bundle_path": None,
@@ -481,7 +493,7 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
             "curl_command": None,
             "redacted_fields": [],
             "approval": None,
-            "errors": ["finding_id must match ^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$ without path separators"],
+            "errors": ["finding_id must match ^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$ without '..' or separators"],
         }
 
     curl_args: Dict[str, Any] = {"url": url, "method": method, "include_body": True}
@@ -503,7 +515,7 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
         )
         appr_id = approval_obj.get("approval_id") if isinstance(approval_obj, dict) else result.get("approval_id")
         appr_errs = [f"human approval required ({appr_id})"] if appr_id else ["human approval required"]
-        return {
+        out: Dict[str, Any] = {
             "status": status,
             "evidence_bundle_path": None,
             "response_sha256": None,
@@ -512,6 +524,9 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
             "approval": approval_obj,
             "errors": appr_errs,
         }
+        if appr_id:
+            out["approval_id"] = appr_id
+        return out
 
     if status not in _SUCCESS_LIKE:
         err = result.get("error") or {}
@@ -550,16 +565,54 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
     curl_command = build_curl_command(method, redacted_url, redacted_req_headers, redacted_req_body)
     response_sha256 = sha256_of(response_http)
 
-    bundle_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        ensure_no_symlinks_to(PROJECT_ROOT, EVIDENCE_ROOT)
+        ensure_no_symlinks_to(PROJECT_ROOT, raw_bundle_dir)
+    except ValueError as exc:
+        return {
+            "status": "error",
+            "evidence_bundle_path": None,
+            "response_sha256": None,
+            "curl_command": None,
+            "redacted_fields": [],
+            "approval": None,
+            "errors": [str(exc)],
+        }
+
+    EVIDENCE_ROOT.mkdir(parents=True, exist_ok=True)
+    evidence_root_resolved = EVIDENCE_ROOT.resolve()
+    bundle_dir = raw_bundle_dir.resolve()
+    if not bundle_dir.is_relative_to(evidence_root_resolved) or bundle_dir == evidence_root_resolved:
+        return {
+            "status": "invalid_input",
+            "evidence_bundle_path": None,
+            "response_sha256": None,
+            "curl_command": None,
+            "redacted_fields": [],
+            "approval": None,
+            "errors": ["finding_id resolves outside data/evidence/"],
+        }
+    try:
+        bundle_dir.mkdir(parents=True, exist_ok=True)
+        for fname in ("request.http", "response.http", "curl_command.txt", "meta.json"):
+            ensure_no_symlinks_to(PROJECT_ROOT, raw_bundle_dir / fname)
+    except ValueError as exc:
+        return {
+            "status": "error",
+            "evidence_bundle_path": None,
+            "response_sha256": None,
+            "curl_command": None,
+            "redacted_fields": [],
+            "approval": None,
+            "errors": [str(exc)],
+        }
+
     for fname, content in (
         ("request.http", request_http),
         ("response.http", response_http),
         ("curl_command.txt", curl_command + "\n"),
     ):
-        fpath = bundle_dir / fname
-        if fpath.is_symlink():
-            raise PermissionError(f"refusing to write through symlink: {fpath}")
-        fpath.write_text(content, encoding="utf-8")
+        (bundle_dir / fname).write_text(content, encoding="utf-8")
 
     redacted_replay_args: Dict[str, Any] = {
         "url": redacted_url,
@@ -571,7 +624,7 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
     if redacted_req_body and method not in ("GET", "HEAD", "OPTIONS"):
         redacted_replay_args["body"] = redacted_req_body
 
-    evidence_rel_posix = bundle_dir.relative_to(PROJECT_ROOT).as_posix()
+    evidence_rel_posix = bundle_dir.relative_to(PROJECT_ROOT.resolve()).as_posix()
     _LIVE_REPLAY_CACHE[evidence_rel_posix] = dict(curl_args)
 
     meta = {
@@ -584,10 +637,7 @@ def capture_poc_bundle(arguments: Dict[str, Any], call_tool: ToolCaller) -> Dict
         "captured_at": datetime.now(timezone.utc).isoformat(),
         "replay_arguments": redacted_replay_args,
     }
-    meta_path = bundle_dir / "meta.json"
-    if meta_path.is_symlink():
-        raise PermissionError(f"refusing to write through symlink: {meta_path}")
-    meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    (bundle_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     evidence_bundle_path = evidence_rel_posix + "/"
 

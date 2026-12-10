@@ -4,6 +4,7 @@ import json
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -202,15 +203,16 @@ class SchemaRegistry:
                 errors.append(f"missing required field '{key}'")
 
         fields: Dict[str, Any] = dict(self.schemas[schema_key].get("fields") or {})
+        optional_fields: Dict[str, Any] = dict(self.schemas[schema_key].get("optional_fields") or {})
         for key in fields:
             if key not in obj:
                 warnings.append(f"schema '{schema_key}' field '{key}' not present")
 
-        for key, sub in list(common_props.items()) + list(fields.items()):
+        for key, sub in list(common_props.items()) + list(fields.items()) + list(optional_fields.items()):
             if key in obj:
                 _check_value(sub, obj[key], key, errors)
         for key in obj:
-            if key not in common_props and key not in fields:
+            if key not in common_props and key not in fields and key not in optional_fields:
                 warnings.append(f"unknown field '{key}' (not in schema '{schema_key}')")
         return errors, warnings
 
@@ -358,6 +360,9 @@ class LLMClient:
 
     def _http(self, system_prompt: str, messages: List[Dict[str, str]],
               temperature: float, json_mode: bool) -> Tuple[str, Dict[str, Any]]:
+        parsed_url = urllib.parse.urlsplit(self.base_url)
+        if parsed_url.scheme not in ("http", "https") or not parsed_url.netloc:
+            raise LLMError(f"invalid NEUROPWN_LLM_BASE_URL scheme or host: {self.base_url!r}")
         is_anthropic = (
             self.provider == "anthropic"
             or "api.anthropic.com" in self.base_url.lower()

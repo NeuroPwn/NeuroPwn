@@ -72,9 +72,29 @@ def load_scope(path: Path) -> Dict[str, Any]:
     return scope
 
 
+def _parse_ip_unmapped(value: str) -> Optional[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    try:
+        ip_obj = ipaddress.ip_address(value.strip("[]"))
+    except ValueError:
+        return None
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        return ip_obj.ipv4_mapped
+    return ip_obj
+
+
 def _target_host(target: str) -> str:
-    parsed = urlparse(target if "://" in target else f"//{target}", scheme="")
-    return (parsed.hostname or target.split("/")[0].split(":")[0]).lower()
+    stripped = target.strip()
+    if not stripped:
+        return ""
+    if "://" not in stripped:
+        candidate = stripped.strip("[]")
+        try:
+            ipaddress.ip_address(candidate)
+            return candidate.lower()
+        except ValueError:
+            pass
+    parsed = urlparse(stripped if "://" in stripped else f"//{stripped}", scheme="")
+    return (parsed.hostname or stripped.split("/")[0].split(":")[0]).rstrip(".").lower()
 
 
 def _pattern_matches_target(host: str, target_low: str, pattern: str) -> bool:
@@ -84,19 +104,26 @@ def _pattern_matches_target(host: str, target_low: str, pattern: str) -> bool:
     if "/" in pat and "://" not in pat:
         try:
             net = ipaddress.ip_network(pat, strict=False)
-            ip_val = ipaddress.ip_address(host)
-            return ip_val.version == net.version and ip_val in net
+            ip_val = _parse_ip_unmapped(host)
+            return ip_val is not None and ip_val.version == net.version and ip_val in net
         except ValueError:
             pass
-    if pat.startswith("*.") and "/" not in pat:
-        suffix = pat[2:]
-        return host != suffix and host.endswith("." + suffix)
-    return fnmatch.fnmatch(host, pat) or fnmatch.fnmatch(target_low, pat)
+    pat_ip = _parse_ip_unmapped(pat)
+    host_ip = _parse_ip_unmapped(host)
+    if pat_ip is not None or host_ip is not None:
+        return pat_ip is not None and host_ip is not None and pat_ip == host_ip
+    pat_host = pat.rstrip(".")
+    if pat_host.startswith("*.") and "/" not in pat_host:
+        suffix = pat_host[2:]
+        return bool(suffix) and host != suffix and host.endswith("." + suffix)
+    return host == pat_host or fnmatch.fnmatch(host, pat_host) or fnmatch.fnmatch(target_low, pat)
 
 
 def target_in_scope(target: str, scope: Dict[str, Any]) -> Tuple[bool, str]:
     """out_of_scope patterns win over in_scope; supports hostnames, wildcards, IPs, and CIDRs."""
     host = _target_host(target)
+    if not host:
+        return False, f"target '{target}' has an empty host"
     target_low = target.lower()
     for pattern in scope["out_of_scope"]:
         if _pattern_matches_target(host, target_low, pattern):

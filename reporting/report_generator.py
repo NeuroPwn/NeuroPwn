@@ -59,8 +59,8 @@ _ARCHIVE_SEVERITIES = {"medium", "low", "info"}
 def _escape_cell(value: Any) -> str:
     if value in (None, ""):
         return "—"
-    text = str(value).replace("\r\n", "\n").replace("\r", "\n")
-    return text.replace("|", "\\|").replace("\n", "<br>")
+    text = str(value).replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    return text.replace("|", "\\|")
 
 
 def _safe_fence(content: Any, lang: str = "") -> str:
@@ -161,7 +161,7 @@ def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
     for idx, f in enumerate(proven):
         for req_key in ("finding_id", "title", "final_severity"):
             if not f.get(req_key):
-                errors.append(f"proven_findings[{idx}] missing required field '{req_key}'")
+                errors.append(f"proven_findings[{idx}] missing {req_key!r}")
         sev = str(f.get("final_severity") or "info").lower()
         if sev not in counts:
             errors.append(
