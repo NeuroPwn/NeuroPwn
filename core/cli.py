@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import argparse
-import fnmatch
+import ipaddress
 import json
 import os
 import sys
@@ -46,20 +46,65 @@ def load_scope(path: Path) -> Dict[str, Any]:
 
 
 def _target_host(target: str) -> str:
-    parsed = urlparse(target if "://" in target else f"//{target}", scheme="")
-    return (parsed.hostname or target.split("/")[0].split(":")[0]).lower()
+    stripped = target.strip()
+    if not stripped:
+        return ""
+    if "://" not in stripped:
+        candidate = stripped.strip("[]")
+        try:
+            ipaddress.ip_address(candidate)
+            return candidate.lower()
+        except ValueError:
+            pass
+    parsed = urlparse(stripped if "://" in stripped else f"//{stripped}", scheme="")
+    return (parsed.hostname or stripped.split("/")[0].split(":")[0]).rstrip(".").lower()
+
+
+def _parse_ip_unmapped(value: str) -> Optional[ipaddress._BaseAddress]:
+    try:
+        ip_obj = ipaddress.ip_address(value)
+    except ValueError:
+        return None
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        return ip_obj.ipv4_mapped
+    return ip_obj
+
+
+def _host_matches_pattern(host: str, target_raw: str, pattern: str) -> bool:
+    pat = pattern.strip().lower()
+    if not pat:
+        return False
+    # CIDR pattern match for IPs
+    if "/" in pat:
+        try:
+            net = ipaddress.ip_network(pat, strict=False)
+        except ValueError:
+            return False
+        ip_obj = _parse_ip_unmapped(host)
+        return ip_obj is not None and ip_obj.version == net.version and ip_obj in net
+    # Exact IP comparison (handles ::ffff:127.0.0.1 vs 127.0.0.1, ::0001 vs ::1)
+    pat_ip = _parse_ip_unmapped(pat.strip("[]"))
+    host_ip = _parse_ip_unmapped(host)
+    if pat_ip is not None or host_ip is not None:
+        return pat_ip is not None and host_ip is not None and pat_ip == host_ip
+    # Wildcard domain boundary matching: *.example.com matches sub.example.com, not evilexample.com
+    pat_host = pat.rstrip(".")
+    if pat_host.startswith("*."):
+        suffix = pat_host[2:]
+        return bool(suffix) and host.endswith("." + suffix) and host != suffix
+    return host == pat_host or target_raw.lower() == pat
 
 
 def target_in_scope(target: str, scope: Dict[str, Any]) -> Tuple[bool, str]:
-    """out_of_scope patterns win over in_scope; matching is fnmatch on host and target."""
+    """out_of_scope patterns win over in_scope; enforces IP/CIDR/domain boundaries."""
     host = _target_host(target)
+    if not host:
+        return False, f"target '{target}' has an empty host"
     for pattern in scope["out_of_scope"]:
-        pat = pattern.lower()
-        if fnmatch.fnmatch(host, pat) or fnmatch.fnmatch(target.lower(), pat):
+        if _host_matches_pattern(host, target, pattern):
             return False, f"target '{target}' matches out_of_scope pattern '{pattern}'"
     for pattern in scope["in_scope"]:
-        pat = pattern.lower()
-        if fnmatch.fnmatch(host, pat) or fnmatch.fnmatch(target.lower(), pat):
+        if _host_matches_pattern(host, target, pattern):
             return True, f"target '{target}' matches in_scope pattern '{pattern}'"
     return False, f"target '{target}' (host '{host}') matches no in_scope pattern"
 
