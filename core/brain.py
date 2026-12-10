@@ -284,7 +284,7 @@ class LLMClient:
         base_url: Optional[str] = None,
         model: Optional[str] = None,
         api_key: Optional[str] = None,
-        timeout: int = 90,
+        timeout: Optional[int] = None,
         schema_registry: Optional[SchemaRegistry] = None,
         transport: Optional[Transport] = None,
         mock_responses: Optional[Sequence[Any]] = None,
@@ -328,7 +328,20 @@ class LLMClient:
                 "Set NEUROPWN_LLM_API_KEY (or OPENAI_API_KEY / GEMINI_API_KEY / "
                 "OPENROUTER_API_KEY / GROQ_API_KEY / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY)."
             )
-        self.timeout = timeout
+        if timeout is None:
+            raw_timeout = os.environ.get("NEUROPWN_LLM_TIMEOUT", "").strip()
+            if raw_timeout:
+                try:
+                    timeout = int(raw_timeout)
+                except ValueError as exc:
+                    raise LLMError(
+                        f"invalid NEUROPWN_LLM_TIMEOUT {raw_timeout!r}: must be an integer"
+                    ) from exc
+            else:
+                timeout = 90
+        if int(timeout) < 1:
+            raise LLMError(f"invalid LLM timeout {timeout!r}: must be >= 1")
+        self.timeout = int(timeout)
         self.schemas = schema_registry or SchemaRegistry()
         self.transport = transport
         self._mock_queue: List[Any] = list(mock_responses or [])

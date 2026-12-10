@@ -26,11 +26,11 @@ Follow a strict **`QUIET` → `MODERATE` → `LOUD`** progression:
 
 1. **Check Existing State (`QUIET`):** Call `query_findings_db` to retrieve known base URLs, API paths, discovered tokens, and tech stacks.
 2. **API Surface Discovery (`MODERATE`):**
-   - Check common OpenAPI/Swagger and GraphQL paths (`/openapi.json`, `/swagger.json`, `/api-docs`, `/v2/api-docs`, `/v3/api-docs`, `/graphql`) using `run_curl` and targeted `run_ffuf` scans.
+   - Check common OpenAPI/Swagger and GraphQL paths (`/openapi.json`, `/swagger.json`, `/api-docs`, `/v2/api-docs`, `/v3/api-docs`, `/graphql`) using `run_curl` (`{url, method, headers, body, include_body, max_body_bytes}`) and targeted `run_ffuf` scans (`{url, profile, wordlist, match_codes[], filter_codes[], auto_calibrate, extensions[], vhost_domain}`; `url` must include `FUZZ` unless `profile: "vhost"`).
    - Check version shadow paths (`/api/v1/`, `/api/v2/`, `/api/v3/`) and allowed HTTP methods (`OPTIONS` and `GET` first; state-changing `POST`/`PUT`/`DELETE`/`PATCH` carry no special flag — call them the same way, and an unapproved one comes back `status: "approval_required"`, see CONTRACTS.md Section 4).
 3. **Token & Configuration Analysis (`QUIET` → `MODERATE`):**
-   - Inspect captured tokens offline with `run_jwt_scan` (`alg:none`, algorithm confusion `RS256`→`HS256`, claim tampering, `kid`/`jku` anomalies, weak signing secrets).
-   - Check API CORS policies with `run_cors_scan`.
+   - Inspect captured tokens offline with `run_jwt_scan` (`{token, checks[]}` — `alg:none`, algorithm confusion `RS256`→`HS256`, claim tampering, `kid`/`jku` anomalies, weak signing secrets).
+   - Check API CORS policies with `run_cors_scan` (`{url, origin, profile}` where `profile` is `basic` or `credentialed`).
 4. **OWASP API Top 10 Testing (`MODERATE` → `LOUD`):**
    - Prioritize **API1:2023 (BOLA/IDOR)** on every endpoint accepting object IDs (URL path, query, JSON body, or GraphQL `node()` queries).
    - Test **API2 (Broken Authentication)**, **API3 (Broken Object Property Level Authorization / Mass Assignment / Excessive Data Exposure)**, **API5 (BFLA / Admin Endpoint Access)**, **API6 (Sensitive Business Flows)**, **API7 (SSRF)**, **API8 (Security Misconfiguration)**, and **API9 (Improper Inventory / Shadow APIs)**.

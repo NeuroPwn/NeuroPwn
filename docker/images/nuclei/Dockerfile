@@ -26,7 +26,7 @@ RUN printf '%s\n' \
 '    *) set -- "$@" "$arg" ;;' \
 '  esac' \
 'done' \
-'exec /opt/bin/nuclei -no-interactsh "$@"' > /usr/local/bin/nuclei && chmod 0755 /usr/local/bin/nuclei
+'exec /opt/bin/nuclei -dr -no-interactsh "$@"' > /usr/local/bin/nuclei && chmod 0755 /usr/local/bin/nuclei
 RUN addgroup -g 10001 -S neuropwn && adduser -D -H -u 10001 -G neuropwn -S neuropwn
 USER 10001:10001
 WORKDIR /tmp

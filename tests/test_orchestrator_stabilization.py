@@ -419,3 +419,53 @@ def test_operator_prompt_has_no_approval_flag():
     assert "scripts/approve.py" in text            # out-of-band flow documented
     assert "no approval flag" in text
     assert "requires_approval" in text             # output-schema annotation is legitimate
+
+
+def test_agent_loader_injects_scoped_tool_schemas_only():
+    loader = AgentLoader(str(ROOT / "agents"))
+    recon_prompt = loader.build_system_prompt(loader.load("recon_agent"))
+    assert "<allowed_tool_schemas>" in recon_prompt
+    schemas_section = recon_prompt.split("<allowed_tool_schemas>", 1)[1].split(
+        "</allowed_tool_schemas>", 1
+    )[0]
+    assert '"run_dig"' in schemas_section and '"domain"' in schemas_section
+    assert '"generate_reports"' not in schemas_section  # never leak other agents' tools
+
+    report_prompt = loader.build_system_prompt(loader.load("report_agent"))
+    assert '"generate_reports"' in report_prompt
+    assert '"proven_findings"' in report_prompt
+
+    verifier_prompt = loader.build_system_prompt(loader.load("verifier_agent"))
+    assert '"negative_control"' in verifier_prompt
+
+
+def test_orchestrator_never_records_literal_none_summary(tmp_path):
+    handler = RecordingHandler([
+        {"status": "success", "data": {"status_code": 200, "body_excerpt": "ok"}},
+    ])
+    brain = ScriptedBrain([
+        ("tool_call", {"tool": "query_findings_db", "arguments": {"target": TARGET}}),
+        ("tool_call", {"tool": "run_curl", "arguments": {"url": TARGET, "method": "GET"}}),
+        ("final_answer", {"agent": "recon_agent", "status": "success", "target": TARGET,
+                          "opsec_level": "MODERATE", "summary": "ok",
+                          "recommended_next_agent": None, "errors": []}),
+    ])
+    orch = _orchestrator(tmp_path, brain, handler)
+    orch.run_agent(orch.loader.load("recon_agent"), "probe")
+    recs = orch.memory.query_findings(TARGET, tool_name="run_curl")["records"]
+    assert recs and recs[0]["result_summary"] == "HTTP 200"
+
+
+def test_llm_client_reads_neuropwn_llm_timeout_env(monkeypatch):
+    from core.brain import LLMClient, LLMError
+
+    monkeypatch.delenv("NEUROPWN_LLM_TIMEOUT", raising=False)
+    assert LLMClient(mode="mock").timeout == 90
+
+    monkeypatch.setenv("NEUROPWN_LLM_TIMEOUT", "120")
+    assert LLMClient(mode="mock").timeout == 120
+    assert LLMClient(mode="mock", timeout=45).timeout == 45
+
+    monkeypatch.setenv("NEUROPWN_LLM_TIMEOUT", "bad")
+    with pytest.raises(LLMError):
+        LLMClient(mode="mock")
