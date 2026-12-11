@@ -164,6 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="auto-confirm out-of-band approvals for unattended "
                              "--mock-llm lab automation only (never a live MCP bypass)")
     parser.add_argument("--max-cycles", type=int, default=12, help="supervisor cycle limit")
+    parser.add_argument("--quiet", action="store_true",
+                        help="suppress live per-turn progress logs on stderr")
     return parser
 
 
@@ -270,7 +272,8 @@ def main(argv: Optional[list] = None) -> int:
         orchestrator = Orchestrator(
             loader, brain, state, memory=memory, leads=leads,
             approval_callback=_approval_callback(approve_all),
-            cve_db_path=args.cve_db, max_cycles=args.max_cycles)
+            cve_db_path=args.cve_db, max_cycles=args.max_cycles,
+            verbose=not args.quiet)
     except (AgentLoadError, LLMError) as exc:
         print(f"[init] {exc}", file=sys.stderr)
         return 2

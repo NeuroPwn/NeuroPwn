@@ -42,7 +42,16 @@ Always prefer `QUIET` -> `MODERATE` -> `LOUD` progression when `passive_first` i
 - Structured findings and tool executions are persisted automatically by the Orchestrator to `data/findings.db` and queried via `query_findings_db` — this one path is internal to NeuroPwn itself and is stable.
 - Check `query_findings_db` before re-scanning a target to avoid redundant work.
 
-## 6. Strict Output Discipline
+## 6. Strict Output Discipline (Two-Shape Turn Protocol)
 
-- Return a single valid JSON object conforming strictly to your assigned schema in `config/output_schemas.json`.
-- Do not wrap the final JSON output in conversational filler when returning results to the Orchestrator.
+Every turn MUST output **exactly one raw JSON object** (no prose, no markdown fences, no commentary) using one of these two shapes:
+
+1. **Tool Call (intermediate turns — use to invoke any tool in your `allowed_tools`):**
+   ```json
+   {"tool": "<exact_tool_name>", "arguments": {"<param>": "<value>"}}
+   ```
+   - Always execute required tool calls first (starting with `query_findings_db` when present in your `allowed_tools`) before producing a final answer.
+   - Never emit a final-answer object merely announcing what you are "starting" or "about to check" — emit the tool-call JSON directly so the Orchestrator executes it and returns the result on the next turn.
+2. **Final Answer (ONLY after your tool calls are finished, or immediately upon `approval_required` / `denied`):**
+   - Return a single valid JSON object with `"agent": "<your_agent_name>"` conforming strictly to your assigned schema in `config/output_schemas.json`.
+   - Do not wrap the final JSON output in conversational filler when returning results to the Orchestrator.

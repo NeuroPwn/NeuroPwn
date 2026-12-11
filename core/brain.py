@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -13,6 +14,38 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SCHEMA_PATH = PROJECT_ROOT / "config" / "output_schemas.json"
 
 TOOL_CALL_KEYS = frozenset({"tool", "arguments"})
+_TRANSIENT_HTTP_CODES = frozenset({408, 429, 500, 502, 503, 504})
+_HTTP_MAX_RETRIES = 2
+
+
+def _urlopen_json_with_retries(
+    make_req: Callable[[], urllib.request.Request],
+    timeout: int,
+    *,
+    max_retries: int = _HTTP_MAX_RETRIES,
+) -> Dict[str, Any]:
+    """Execute one JSON HTTP request with bounded retry on transient failures.
+
+    Takes a zero-arg request factory because ``urllib.request`` handlers mutate a
+    ``Request`` instance in place (for example when forwarding over an HTTPS
+    proxy), so reusing the same ``Request`` on retry sends an invalid selector.
+    """
+    for attempt in range(max_retries + 1):
+        req = make_req()
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code in _TRANSIENT_HTTP_CODES and attempt < max_retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError):
+            if attempt < max_retries:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+    raise AssertionError("unreachable")  # pragma: no cover
 
 
 class LLMError(RuntimeError):
@@ -397,14 +430,14 @@ class LLMClient:
             }
             if self.api_key:
                 headers["Authorization"] = f"Bearer {self.api_key}"
-            req = urllib.request.Request(
-                self.base_url + "/chat/completions",
-                data=json.dumps(body).encode("utf-8"),
-                headers=headers,
-                method="POST",
+            raw_body = json.dumps(body).encode("utf-8")
+            url = self.base_url + "/chat/completions"
+            return _urlopen_json_with_retries(
+                lambda: urllib.request.Request(
+                    url, data=raw_body, headers=dict(headers), method="POST"
+                ),
+                timeout=self.timeout,
             )
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                return json.loads(resp.read().decode("utf-8"))
 
         try:
             payload = _send(json_mode)
@@ -451,20 +484,20 @@ class LLMClient:
             "system": system_prompt,
             "messages": messages,
         }
-        req = urllib.request.Request(
-            endpoint,
-            data=json.dumps(body).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "User-Agent": "NeuroPwn/0.1",
-                "x-api-key": self.api_key,
-                "anthropic-version": "2023-06-01",
-            },
-            method="POST",
-        )
+        raw_body = json.dumps(body).encode("utf-8")
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "NeuroPwn/0.1",
+            "x-api-key": self.api_key,
+            "anthropic-version": "2023-06-01",
+        }
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                payload = json.loads(resp.read().decode("utf-8"))
+            payload = _urlopen_json_with_retries(
+                lambda: urllib.request.Request(
+                    endpoint, data=raw_body, headers=dict(headers), method="POST"
+                ),
+                timeout=self.timeout,
+            )
         except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as exc:
             raise LLMConnectionError(
                 f"Anthropic API error ({endpoint}): {exc}"

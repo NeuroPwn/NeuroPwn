@@ -1,6 +1,5 @@
-# syntax=docker/dockerfile:1
 FROM alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
-RUN apk add --no-cache ruby ruby-json ruby-nokogiri git ca-certificates \
+RUN apk add --no-cache ruby ruby-json ruby-nokogiri ruby-addressable git ca-certificates \
  && update-ca-certificates \
  && git clone --depth 1 --branch v0.5.5 https://github.com/urbanadventurer/WhatWeb.git /opt/whatweb \
  && rm -rf /opt/whatweb/.git \

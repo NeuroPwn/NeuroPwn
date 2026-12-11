@@ -40,6 +40,7 @@ _FIXED_NOW = datetime(2026, 12, 8, 10, 0, 0, tzinfo=UTC)
 
 def _policies() -> Policies:
     raw = json.loads((SHIPPED_CONFIG / "policies.json").read_text(encoding="utf-8"))
+    raw.setdefault("docker", {})["add_host_gateway"] = False
     return Policies.model_validate(raw)
 
 

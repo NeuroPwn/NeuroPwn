@@ -21,7 +21,7 @@
   "docker": {
     "bin": "docker",
     "network_mode": "bridge",
-    "add_host_gateway": false,
+    "add_host_gateway": true,
     "user": "auto"
   },
   "evidence": {"max_bytes_per_execution": 20000000},

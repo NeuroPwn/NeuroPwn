@@ -319,6 +319,9 @@ def test_without_human_approval_delegation_is_not_rerun(tmp_path):
 # 3. Scope / storage path unification
 # --------------------------------------------------------------------------
 def test_cli_scope_env_override_and_explicit_priority(tmp_path, monkeypatch):
+    import core.cli as cli_mod
+
+    monkeypatch.setattr(cli_mod, "MCP_LOCAL_SCOPE", tmp_path / "no_local_scope.json")
     monkeypatch.setenv("NEUROPWN_SCOPE_FILE", "team/custom.json")
     assert resolve_scope_path(None) == PROJECT_ROOT / "team" / "custom.json"
     monkeypatch.setenv("NEUROPWN_SCOPE_FILE", str(tmp_path / "abs.json"))
@@ -469,3 +472,68 @@ def test_llm_client_reads_neuropwn_llm_timeout_env(monkeypatch):
     monkeypatch.setenv("NEUROPWN_LLM_TIMEOUT", "bad")
     with pytest.raises(LLMError):
         LLMClient(mode="mock")
+
+
+def test_get_leads_coerces_null_string_filter(tmp_path):
+    handler = RecordingHandler()
+    gw = _gateway(handler, tmp_path)
+    gw.leads.add_lead(TARGET, "recon_agent", "open lead", priority="high", suggested_agent="web_pentest_agent")
+    ctx = ToolContext(agent_name="web_pentest_agent", state_checked=True,
+                      allowed_tools=("get_leads",))
+    for placeholder in ("null", "NULL", "none", ""):
+        res = gw.execute("get_leads", {"target": TARGET, "status_filter": placeholder}, ctx)
+        assert res["status"] == "success"
+        assert len(res["leads"]) == 1
+
+
+def test_orchestrator_run_preserves_blocked_when_phase_complete(tmp_path):
+    brain = ScriptedBrain([
+        ("final_answer", {
+            "agent": "operator",
+            "status": "blocked",
+            "target": TARGET,
+            "opsec_level": "QUIET",
+            "phase": "complete",
+            "summary": "Reporting timed out",
+            "delegations": [],
+            "active_lead_ids": [],
+            "recommended_next_agent": None,
+            "errors": ["LLM timeout"],
+        }),
+    ])
+    orch = _orchestrator(tmp_path, brain)
+    out = orch.run()
+    assert out["status"] == "blocked"
+    assert out["phase"] == "complete"
+
+
+def test_brain_http_retries_transient_timeout_and_503(monkeypatch):
+    import urllib.request
+    from io import BytesIO
+    import core.brain as brain_mod
+
+    monkeypatch.setattr(brain_mod.time, "sleep", lambda _s: None)
+    seen_reqs = []
+
+    class _Resp:
+        def __enter__(self):
+            return BytesIO(b'{"choices":[{"message":{"content":"{\\"ok\\": true}"}}],"usage":{}}')
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=30):
+        seen_reqs.append(req)
+        # Simulate proxy handler mutating selector on failed attempt
+        req.selector = "https://mutated.invalid/v1/chat/completions"
+        if len(seen_reqs) == 1:
+            raise TimeoutError("simulated read timeout")
+        if len(seen_reqs) == 2:
+            raise urllib.error.HTTPError(req.full_url, 503, "Service Unavailable", {}, None)
+        return _Resp()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    client = brain_mod.LLMClient(mode="local", base_url="http://localhost:11434/v1", model="qwen2.5:14b")
+    content, _ = client._http("sys", [{"role": "user", "content": "hi"}], 0.0, True)
+    assert len(seen_reqs) == 3
+    assert len({id(r) for r in seen_reqs}) == 3  # fresh Request per attempt
+    assert content == '{"ok": true}'

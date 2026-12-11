@@ -4,6 +4,7 @@ import inspect
 import json
 import re
 import secrets
+import sys
 import time
 import uuid
 from dataclasses import dataclass
@@ -50,6 +51,13 @@ NON_RECORDED_TOOLS = frozenset({
 })
 RAN_TOOL_STATUSES = frozenset({"success", "deduplicated", "tool_failed", "timeout"})
 BLOCKED_HTTP_METHODS = frozenset({"PUT", "DELETE", "PATCH", "POST"})
+
+
+def _normalize_optional_str(value: Any) -> Any:
+    """Coerce LLM placeholder strings like 'null' or '' into Python None."""
+    if isinstance(value, str) and value.strip().lower() in ("", "null", "none"):
+        return None
+    return value
 
 
 def _frame_untrusted_tool_output(tool_name: str, result: Any) -> str:
@@ -505,12 +513,15 @@ class ToolGateway:
         
         if tool == "query_findings_db":
             return self.memory.query_findings(
-                str(args.get("target") or ""), tool_name=args.get("tool_name"),
-                finding_ids=args.get("finding_ids"), since=args.get("since"))
+                str(args.get("target") or ""),
+                tool_name=_normalize_optional_str(args.get("tool_name")),
+                finding_ids=args.get("finding_ids"),
+                since=_normalize_optional_str(args.get("since")))
         
         if tool == "get_leads":
             return self.leads.get_leads(
-                str(args.get("target") or ""), status_filter=args.get("status_filter"),
+                str(args.get("target") or ""),
+                status_filter=_normalize_optional_str(args.get("status_filter")),
                 max_results=int(args.get("max_results") or 20))
         
         if tool == "update_lead_status":
@@ -635,7 +646,8 @@ class Orchestrator:
                  external_handler: Optional[Callable[[str, Dict[str, Any]], Dict[str, Any]]] = None,
                  approval_callback: Optional[Callable[[str, Dict[str, Any]], bool]] = None,
                  cve_db_path: Optional[str] = None,
-                 max_cycles: int = 12):
+                 max_cycles: int = 12,
+                 verbose: bool = False):
         self.loader = loader
         self.brain = brain
         self.state = state
@@ -643,9 +655,14 @@ class Orchestrator:
         self.leads = leads or LeadBoardBridge(self.memory.db_path)
         self.approval_callback = approval_callback
         self.max_cycles = max(1, int(max_cycles))
+        self.verbose = bool(verbose)
         self.gateway = ToolGateway(self.memory, self.leads, self,
                                    external_handler=external_handler,
                                    cve_db_path=cve_db_path)
+
+    def _log(self, msg: str) -> None:
+        if self.verbose:
+            print(msg, file=sys.stderr, flush=True)
 
     # -- agent turn loop ------------------------------------------------- #
 
@@ -678,6 +695,13 @@ class Orchestrator:
         envelope: Optional[Dict[str, Any]] = None
         pending_approvals: Dict[Tuple[str, str], str] = {}
         last_approval_id: Optional[str] = None
+        tools_called = 0
+        premature_final_reprompted = False
+        is_live_llm = (
+            getattr(self.brain, "mode", "mock") != "mock"
+            and getattr(self.brain, "transport", None) is None
+        )
+        self._log(f"[{spec.name}] starting (max_turns={spec.max_iterations}): {task[:120]}")
 
         for turn in range(max(1, spec.max_iterations)):
             try:
@@ -687,12 +711,41 @@ class Orchestrator:
                     allowed_tools=spec.allowed_tools)
             except (LLMOutputError, LLMConnectionError, LLMError) as exc:
                 self.state.record("llm_failure", str(exc), agent=spec.name)
+                self._log(f"[{spec.name}] LLM failure on turn {turn + 1}: {exc}")
                 return self._blocked(spec, f"LLM output failed validation: {exc}")
             self.state.record(kind, json.dumps(obj, ensure_ascii=False)[:300],
                               agent=spec.name, turn=turn + 1)
             if kind == "final_answer":
+                if (
+                    is_live_llm
+                    and not premature_final_reprompted
+                    and tools_called == 0
+                    and spec.role == "subagent"
+                    and spec.allowed_tools
+                    and obj.get("status") == "success"
+                ):
+                    premature_final_reprompted = True
+                    first_tool = (
+                        "query_findings_db"
+                        if "query_findings_db" in spec.allowed_tools
+                        else spec.allowed_tools[0]
+                    )
+                    self._log(f"[{spec.name}] turn {turn + 1}: premature final_answer without tool calls; re-prompting")
+                    messages.append({"role": "assistant", "content": json.dumps(obj, ensure_ascii=False)})
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "You returned a final_answer before executing any tools. "
+                            f'Emit a tool call JSON {{"tool": "{first_tool}", "arguments": {{...}}}} '
+                            "using your allowed_tools to perform the task first."
+                        ),
+                    })
+                    continue
                 envelope = obj
+                self._log(f"[{spec.name}] turn {turn + 1}: final_answer (status={obj.get('status')}) — {str(obj.get('summary') or '')[:120]}")
                 break
+            tools_called += 1
+            self._log(f"[{spec.name}] turn {turn + 1} -> {obj['tool']}({json.dumps(obj.get('arguments') or {}, ensure_ascii=False)[:140]})")
             call_sig = (obj["tool"],
                         json.dumps(obj.get("arguments") or {}, sort_keys=True, default=str))
             if call_sig in pending_approvals:
@@ -709,10 +762,13 @@ class Orchestrator:
                 }
             else:
                 result = self.gateway.execute(obj["tool"], obj["arguments"], ctx)
+                if isinstance(result, dict):
+                    self._log(f"[{spec.name}]   <- {obj['tool']} status={result.get('status')}")
                 if isinstance(result, dict) and result.get("status") == "approval_required":
                     pending_approvals[call_sig] = str(result.get("approval_id") or "")
                     if result.get("approval_id"):
                         last_approval_id = str(result["approval_id"])
+                        self._log(f"[{spec.name}]   !! human approval required: {last_approval_id}")
             if obj["tool"] in STATE_CHECK_TOOLS:
                 ctx.state_checked = True
             if obj["tool"] not in NON_RECORDED_TOOLS and isinstance(result, dict):
@@ -904,19 +960,21 @@ class Orchestrator:
         cycle = 0
         for cycle in range(1, self.max_cycles + 1):
             self.state.record("cycle", f"supervisor cycle {cycle}")
+            self._log(f"\n=== Supervisor Cycle {cycle}/{self.max_cycles} (phase={self.state.phase}) ===")
             last_operator = self.run_agent(operator, task)
             self.state.phase = str(last_operator.get("phase") or self.state.phase)
             delegations = [d for d in (last_operator.get("delegations") or [])
                            if isinstance(d, dict)]
             results: List[Dict[str, Any]] = []
             for delegation in delegations:
+                self._log(f"[operator] delegating -> {delegation.get('target_agent')}: {str(delegation.get('task') or '')[:120]}")
                 results.append(self._execute_delegation(delegation))
+            op_status = str(last_operator.get("status") or "")
             if self.state.phase == "complete":
-                status = "complete"
+                status = op_status if op_status in ("blocked", "error") else "complete"
                 break
             next_rec = last_operator.get("recommended_next_agent")
             if not delegations:
-                op_status = str(last_operator.get("status") or "")
                 if op_status in ("blocked", "error"):
                     status = op_status
                     break
