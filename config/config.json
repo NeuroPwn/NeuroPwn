@@ -16,16 +16,17 @@
       "openrouter",
       "groq",
       "deepseek",
+      "nvidia",
       "anthropic",
       "mock"
     ]
   },
   "rag": {
-    "mode": "sqlite",
+    "mode": "disabled",
     "remote_api_url_env": "RAG_API_URL",
     "remote_api_key_env": "RAG_API_KEY",
     "request_timeout_s": 30,
-    "supported_modes": ["remote", "local", "sqlite"]
+    "supported_modes": ["disabled", "remote", "local", "sqlite"]
   },
   "storage": {
     "findings_db": "data/findings.db",

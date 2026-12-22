@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import inspect
 import json
+import logging
+import os
 import re
 import secrets
 import sys
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -12,6 +15,9 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 from .agent_loader import AgentLoader, AgentSpec
 from .brain import LLMClient, LLMConnectionError, LLMError, LLMOutputError
+
+logger = logging.getLogger(__name__)
+DISABLED_RAG_MODES = frozenset({"disabled", "none", "off"})
 
 FORCED_FINAL_MESSAGE = (
     "This is your final turn. Return your final answer now, using only evidence already gathered."
@@ -288,8 +294,15 @@ class MemoryBridge:
                 if annotations:
                     mgr.annotate_finding(finding_id, actor=source_agent, **annotations)
                     return
-            except Exception:
-                pass
+                with mgr.connection() as conn:
+                    existing = conn.execute(
+                        "SELECT 1 FROM findings WHERE finding_id = ?", (finding_id,)
+                    ).fetchone()
+                if existing is not None:
+                    return
+            except Exception as exc:
+                if "finding_not_found" not in str(exc):
+                    logger.debug("MemoryBridge.upsert_finding lookup/annotate failed: %s", exc)
             try:
                 exec_id = execution_id or mgr.record_execution(
                     target,
@@ -308,8 +321,8 @@ class MemoryBridge:
                     cve_year=cve_year,
                     remediation=remediation,
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("MemoryBridge.upsert_finding insert failed: %s", exc)
             return
 
         for row in self._rows:
@@ -415,9 +428,9 @@ class LeadBoardBridge:
         if self._impl is not None:
             return self._impl.get_leads(target, status_filter=status_filter,
                                         max_results=max_results, db_path=self.db_path)
-        leads = [l for l in self._leads.values() if l["target"] == target]
+        leads = [lead for lead in self._leads.values() if lead["target"] == target]
         if status_filter:
-            leads = [l for l in leads if l["status"] == status_filter]
+            leads = [lead for lead in leads if lead["status"] == status_filter]
         return {"status": "success", "leads": leads[:max_results], "errors": []}
 
     def update_lead_status(self, lead_id: str, new_status: str,
@@ -519,15 +532,25 @@ class ToolGateway:
                 since=_normalize_optional_str(args.get("since")))
         
         if tool == "get_leads":
+            raw_max = args.get("max_results")
+            if raw_max is None or raw_max == "":
+                max_results = 20
+            elif isinstance(raw_max, bool):
+                return self._error("max_results must be an integer >= 1")
+            else:
+                try:
+                    max_results = int(raw_max)
+                except (TypeError, ValueError):
+                    return self._error("max_results must be an integer >= 1")
             return self.leads.get_leads(
                 str(args.get("target") or ""),
                 status_filter=_normalize_optional_str(args.get("status_filter")),
-                max_results=int(args.get("max_results") or 20))
+                max_results=max_results)
         
         if tool == "update_lead_status":
             return self.leads.update_lead_status(
                 str(args.get("lead_id") or ""), str(args.get("new_status") or ""),
-                reason=args.get("reason"), actor=ctx.agent_name)
+                reason=_normalize_optional_str(args.get("reason")), actor=ctx.agent_name)
 
         if tool == "cve_rag_search":
             return self._cve_rag_search(args)
@@ -554,15 +577,31 @@ class ToolGateway:
         if tool == "generate_reports":
             try:
                 from reporting.report_generator import generate_reports
-                return generate_reports(args)
+                out_dir = self.orchestrator.report_output_dir if self.orchestrator is not None else None
+                return generate_reports(args, output_dir=out_dir) if out_dir else generate_reports(args)
             except Exception as exc:
                 return self._error(f"generate_reports failed: {exc}")
 
         return self._external(tool, args)
 
     def _cve_rag_search(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        import os
-
+        rag_mode = (
+            self.orchestrator.rag_mode
+            if self.orchestrator is not None and self.orchestrator.rag_mode is not None
+            else os.environ.get("RAG_MODE", "")
+        ).strip().lower()
+        if rag_mode in DISABLED_RAG_MODES:
+            return {
+                "tool": "cve_rag_search",
+                "status": "no_data",
+                "result": {"vulnerabilities": [], "exploits": []},
+                "meta": {
+                    "source": "disabled",
+                    "count": 0,
+                    "exploit_count": 0,
+                    "meta_message": "RAG/CVE lookup is disabled for this engagement.",
+                },
+            }
         call = {"tool": "cve_rag_search", "arguments": dict(args)}
         rag_mode = os.environ.get("RAG_MODE", "").strip().lower()
         if rag_mode == "remote":
@@ -647,7 +686,11 @@ class Orchestrator:
                  approval_callback: Optional[Callable[[str, Dict[str, Any]], bool]] = None,
                  cve_db_path: Optional[str] = None,
                  max_cycles: int = 12,
-                 verbose: bool = False):
+                 verbose: bool = False,
+                 rag_mode: Optional[str] = None,
+                 event_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
+                 stop_event: Optional[threading.Event] = None,
+                 report_output_dir: Optional[str] = None):
         self.loader = loader
         self.brain = brain
         self.state = state
@@ -656,13 +699,38 @@ class Orchestrator:
         self.approval_callback = approval_callback
         self.max_cycles = max(1, int(max_cycles))
         self.verbose = bool(verbose)
+        self.rag_mode = rag_mode.strip().lower() if isinstance(rag_mode, str) and rag_mode.strip() else None
+        self.event_callback = event_callback
+        self.stop_event = stop_event
+        self.report_output_dir = report_output_dir
         self.gateway = ToolGateway(self.memory, self.leads, self,
                                    external_handler=external_handler,
                                    cve_db_path=cve_db_path)
 
+    def _is_rag_disabled(self) -> bool:
+        mode = (
+            self.rag_mode
+            if self.rag_mode is not None
+            else os.environ.get("RAG_MODE", "")
+        ).strip().lower()
+        return mode in DISABLED_RAG_MODES
+
+    def _emit(self, event_type: str, **data: Any) -> None:
+        if self.event_callback is None:
+            return
+        try:
+            self.event_callback({
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "type": event_type,
+                **data,
+            })
+        except Exception as exc:
+            logger.debug("Ignoring event_callback error: %s", exc)
+
     def _log(self, msg: str) -> None:
         if self.verbose:
             print(msg, file=sys.stderr, flush=True)
+        self._emit("log", message=msg)
 
     # -- agent turn loop ------------------------------------------------- #
 
@@ -676,6 +744,27 @@ class Orchestrator:
                   allow_feedback: bool = True) -> Dict[str, Any]:
         context = dict(context or {})
         context.pop("approve", None)  # approval is human-only and out-of-band
+        if self.stop_event is not None and self.stop_event.is_set():
+            return self._blocked(spec, "engagement cancelled by user")
+        if spec.name == "cve_rag_agent" and self._is_rag_disabled():
+            skipped = {
+                "agent": "cve_rag_agent",
+                "status": "success",
+                "target": self.state.target,
+                "opsec_level": "QUIET",
+                "summary": (
+                    "RAG/CVE lookup is disabled for this run; proceed directly to "
+                    "scanning, verification, and reporting without fabricating CVEs."
+                ),
+                "enriched_cves": [],
+                "matched_scenarios": [],
+                "action_required": None,
+                "recommended_next_agent": "verifier_agent",
+                "errors": [],
+            }
+            self.state.ingest(spec.name, skipped)
+            self._emit("agent_done", agent=spec.name, status="success", summary=skipped["summary"])
+            return skipped
         payload = {
             "task": task,
             "target": self.state.target,
@@ -683,6 +772,12 @@ class Orchestrator:
             "state_summary": self.state.summary(),
             "lead_ids": context.get("lead_ids", []),
         }
+        if self._is_rag_disabled() and spec.name == "operator":
+            payload["rag_enabled"] = False
+            payload["rag_note"] = (
+                "RAG/CVE lookup is disabled for this engagement. Skip cve_rag_agent "
+                "and proceed directly from recon to scanning, verification, and reporting."
+            )
         for key in ("followup_result", "followup_from", "previous_result"):
             if context.get(key) is not None:
                 payload[key] = context[key]
@@ -702,8 +797,11 @@ class Orchestrator:
             and getattr(self.brain, "transport", None) is None
         )
         self._log(f"[{spec.name}] starting (max_turns={spec.max_iterations}): {task[:120]}")
+        self._emit("agent_start", agent=spec.name, task=task[:300], max_turns=spec.max_iterations)
 
         for turn in range(max(1, spec.max_iterations)):
+            if self.stop_event is not None and self.stop_event.is_set():
+                return self._blocked(spec, "engagement cancelled by user")
             try:
                 kind, obj = self.brain.generate_agent_turn(
                     spec.output_schema, system_prompt, messages,
@@ -746,6 +844,7 @@ class Orchestrator:
                 break
             tools_called += 1
             self._log(f"[{spec.name}] turn {turn + 1} -> {obj['tool']}({json.dumps(obj.get('arguments') or {}, ensure_ascii=False)[:140]})")
+            self._emit("tool_call", agent=spec.name, turn=turn + 1, tool=obj["tool"], arguments=obj.get("arguments") or {})
             call_sig = (obj["tool"],
                         json.dumps(obj.get("arguments") or {}, sort_keys=True, default=str))
             if call_sig in pending_approvals:
@@ -764,11 +863,26 @@ class Orchestrator:
                 result = self.gateway.execute(obj["tool"], obj["arguments"], ctx)
                 if isinstance(result, dict):
                     self._log(f"[{spec.name}]   <- {obj['tool']} status={result.get('status')}")
+                    self._emit(
+                        "tool_result",
+                        agent=spec.name,
+                        turn=turn + 1,
+                        tool=obj["tool"],
+                        status=result.get("status"),
+                        approval_id=result.get("approval_id"),
+                        evidence_file=result.get("evidence_file"),
+                    )
                 if isinstance(result, dict) and result.get("status") == "approval_required":
                     pending_approvals[call_sig] = str(result.get("approval_id") or "")
                     if result.get("approval_id"):
                         last_approval_id = str(result["approval_id"])
                         self._log(f"[{spec.name}]   !! human approval required: {last_approval_id}")
+                        self._emit(
+                            "approval_required",
+                            agent=spec.name,
+                            tool=obj["tool"],
+                            approval_id=last_approval_id,
+                        )
             if obj["tool"] in STATE_CHECK_TOOLS:
                 ctx.state_checked = True
             if obj["tool"] not in NON_RECORDED_TOOLS and isinstance(result, dict):
@@ -790,17 +904,21 @@ class Orchestrator:
                         vulns = result["result"].get("vulnerabilities") or []
                         raw_summary = f"{len(vulns)} CVE match(es)"
                     summary_str = str(raw_summary or tool_status)
-                    self.memory.record_execution(
-                        self.state.target,
-                        obj["tool"],
-                        summary_str,
-                        arguments=obj.get("arguments") if isinstance(obj.get("arguments"), dict) else {},
-                        execution_id=result.get("execution_id") if isinstance(result.get("execution_id"), str) else None,
-                        tool_status=tool_status,
-                        evidence_file=result.get("evidence_file") if isinstance(result.get("evidence_file"), str) else None,
-                        artifacts=result.get("artifacts") if isinstance(result.get("artifacts"), list) else None,
-                        source_agent=spec.name,
-                    )
+                    try:
+                        self.memory.record_execution(
+                            self.state.target,
+                            obj["tool"],
+                            summary_str,
+                            arguments=obj.get("arguments") if isinstance(obj.get("arguments"), dict) else {},
+                            execution_id=result.get("execution_id") if isinstance(result.get("execution_id"), str) else None,
+                            tool_status=tool_status,
+                            evidence_file=result.get("evidence_file") if isinstance(result.get("evidence_file"), str) else None,
+                            artifacts=result.get("artifacts") if isinstance(result.get("artifacts"), list) else None,
+                            source_agent=spec.name,
+                        )
+                    except Exception as exc:
+                        logger.warning("Failed recording execution for %s: %s", obj["tool"], exc)
+                        self.state.record("memory_error", str(exc), agent=spec.name, tool=obj["tool"])
             messages.append({"role": "assistant", "content": json.dumps(obj, ensure_ascii=False)})
             messages.append({"role": "user", "content": _frame_untrusted_tool_output(obj["tool"], result)})
 
@@ -823,9 +941,17 @@ class Orchestrator:
         self.state.ingest(spec.name, envelope)
         self._persist_envelope_findings(spec.name, envelope)
         self._ingest_leads(spec.name, envelope)
+        self._emit(
+            "agent_done",
+            agent=spec.name,
+            status=envelope.get("status"),
+            summary=str(envelope.get("summary") or "")[:300],
+            approval_id=envelope.get("approval_id"),
+        )
 
-        if (allow_feedback and isinstance(envelope.get("action_required"), str)
-                and envelope.get("recommended_next_agent")):
+        action_req = _normalize_optional_str(envelope.get("action_required"))
+        rec_next = _normalize_optional_str(envelope.get("recommended_next_agent"))
+        if allow_feedback and isinstance(action_req, str) and isinstance(rec_next, str):
             return self._feedback_loop(spec, task, context, envelope)
         return envelope
 
@@ -959,8 +1085,12 @@ class Orchestrator:
         empty_recommend_streak = 0
         cycle = 0
         for cycle in range(1, self.max_cycles + 1):
+            if self.stop_event is not None and self.stop_event.is_set():
+                status = "blocked"
+                break
             self.state.record("cycle", f"supervisor cycle {cycle}")
             self._log(f"\n=== Supervisor Cycle {cycle}/{self.max_cycles} (phase={self.state.phase}) ===")
+            self._emit("cycle_start", cycle=cycle, max_cycles=self.max_cycles, phase=self.state.phase)
             last_operator = self.run_agent(operator, task)
             self.state.phase = str(last_operator.get("phase") or self.state.phase)
             delegations = [d for d in (last_operator.get("delegations") or [])
@@ -1000,7 +1130,7 @@ class Orchestrator:
             )
         else:
             status = "timeout"
-        return {
+        result_obj = {
             "engagement": self.state.scope.get("engagement", "neuropwn"),
             "target": self.state.target,
             "status": status,
@@ -1009,6 +1139,8 @@ class Orchestrator:
             "operator_final": last_operator,
             "state_summary": self.state.summary(),
         }
+        self._emit("run_complete", status=status, phase=self.state.phase, cycles=result_obj["cycles"])
+        return result_obj
 
     def _execute_delegation(self, delegation: Dict[str, Any]) -> Dict[str, Any]:
         name = str(delegation.get("target_agent") or "")

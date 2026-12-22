@@ -63,7 +63,7 @@ def load_scope(path: Path) -> Dict[str, Any]:
     for key in ("in_scope", "out_of_scope"):
         value = scope.get(key)
         if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
-            raise ScopeError(f"scope field '{key}' must be a non-empty list of strings")
+            raise ScopeError(f"scope field '{key}' must be a list of non-empty strings")
     if not scope["in_scope"]:
         raise ScopeError("scope field 'in_scope' must not be empty")
     rules = scope.get("rules")
@@ -151,13 +151,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mock-llm", action="store_true",
                         help="force deterministic mock LLM (no model server)")
     parser.add_argument("--llm-mode", default=None,
-                        help="LLM mode override (mock|local|api|openai|gemini|openrouter|groq|deepseek|anthropic)")
+                        help="LLM mode override (mock|local|api|openai|gemini|openrouter|groq|deepseek|nvidia|anthropic)")
     parser.add_argument("--llm-base-url", default=None,
                         help="LLM base URL override (e.g. http://localhost:11434/v1)")
     parser.add_argument("--llm-model", default=None,
                         help="LLM model identifier override")
-    parser.add_argument("--rag-mode", choices=["remote", "local", "sqlite"], default=None,
-                        help="RAG backend mode (remote = Tailscale HTTPS API; sqlite = local FTS5 cache)")
+    parser.add_argument("--rag-mode", choices=["remote", "local", "sqlite", "disabled", "none", "off"], default=None,
+                        help="RAG backend mode (disabled = skip CVE/RAG lookups; sqlite = local FTS5 cache; remote = Tailscale HTTPS API)")
     parser.add_argument("--rag-api-url", default=None,
                         help="Remote Tailscale RAG HTTPS URL when --rag-mode=remote")
     parser.add_argument("--approve-all", action="store_true",
@@ -251,11 +251,12 @@ def main(argv: Optional[list] = None) -> int:
     print(f"[scope] {reason}", file=sys.stderr)
 
     # Keep spawned MCP server bridge aligned on the exact same scope file.
+    mcp_bridge_server = None
     try:
         from mcp_server import server as mcp_bridge_server  # type: ignore
         mcp_bridge_server.configure_bridge(scope_file=resolved_scope_path.resolve())
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"[mcp] warning: could not pre-configure MCP bridge: {exc}", file=sys.stderr)
 
     llm_mode = "mock" if args.mock_llm else args.llm_mode
     try:
@@ -273,7 +274,8 @@ def main(argv: Optional[list] = None) -> int:
             loader, brain, state, memory=memory, leads=leads,
             approval_callback=_approval_callback(approve_all),
             cve_db_path=args.cve_db, max_cycles=args.max_cycles,
-            verbose=not args.quiet)
+            verbose=not args.quiet,
+            rag_mode=args.rag_mode or os.environ.get("RAG_MODE"))
     except (AgentLoadError, LLMError) as exc:
         print(f"[init] {exc}", file=sys.stderr)
         return 2
@@ -286,6 +288,12 @@ def main(argv: Optional[list] = None) -> int:
     except Exception as exc:
         print(f"[run] failed: {exc}", file=sys.stderr)
         return 3
+    finally:
+        if mcp_bridge_server is not None:
+            try:
+                mcp_bridge_server.shutdown_bridge()
+            except Exception as exc:
+                print(f"[mcp] warning: failed shutting down MCP bridge: {exc}", file=sys.stderr)
 
     print(json.dumps(result, indent=2, ensure_ascii=False, default=str))
     return 0

@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NeuroPwn — Local VAPT Console</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- Brand Landing Page -->
+  <div id="landing-view" class="landing">
+    <div class="landing-bg-grid"></div>
+    <div class="landing-glow"></div>
+
+    <header class="landing-nav">
+      <div class="landing-brand-mini">
+        <span class="brand-mark small">N</span>
+        <span>NEURO<span class="red-text">PWN</span></span>
+      </div>
+      <div class="landing-nav-actions">
+        <span class="landing-pill" id="land-status-pill">
+          <span class="live-dot" id="land-live-dot"></span>
+          <span id="land-status-text">Checking runtime...</span>
+        </span>
+        <button class="btn ghost small" id="land-reports-btn">Reports</button>
+        <button class="btn primary small" id="land-nav-launch">Open Console</button>
+      </div>
+    </header>
+
+    <main class="landing-hero">
+      <div class="hero-badge">
+        <span class="hero-badge-dot"></span>
+        Autonomous Multi-Agent Security Platform
+      </div>
+
+      <h1 class="hero-title">
+        NEURO<span class="red-glow">PWN</span>
+      </h1>
+
+      <p class="hero-subtitle">
+        AI-orchestrated vulnerability assessment and verification with Docker-sandboxed tools,
+        strict scope enforcement, out-of-band human approvals, and evidence-backed reporting.
+      </p>
+
+      <div class="hero-cta">
+        <button class="btn primary hero-btn" id="land-start-scan">
+          Start Scan
+          <span class="btn-arrow">&rarr;</span>
+        </button>
+        <button class="btn ghost hero-btn" id="land-quick-tools">
+          Quick Scan Tools
+        </button>
+      </div>
+
+      <div class="hero-stats">
+        <div class="hero-stat">
+          <span class="hero-stat-val">8</span>
+          <span class="hero-stat-lbl">Specialized Agents</span>
+        </div>
+        <div class="hero-stat-sep"></div>
+        <div class="hero-stat">
+          <span class="hero-stat-val">15</span>
+          <span class="hero-stat-lbl">Sandboxed MCP Tools</span>
+        </div>
+        <div class="hero-stat-sep"></div>
+        <div class="hero-stat">
+          <span class="hero-stat-val" id="land-docker-val">—</span>
+          <span class="hero-stat-lbl">Docker Engine</span>
+        </div>
+        <div class="hero-stat-sep"></div>
+        <div class="hero-stat">
+          <span class="hero-stat-val" id="land-reports-val">0</span>
+          <span class="hero-stat-lbl">Generated Reports</span>
+        </div>
+      </div>
+
+      <div class="hero-features">
+        <div class="feature-card">
+          <div class="feature-icon">01</div>
+          <h3>Multi-Agent Orchestration</h3>
+          <p>Operator delegates across Recon, Vuln Scanner, Web, API, Verifier, and Report agents under strict JSON contracts.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">02</div>
+          <h3>Docker-Sandboxed Execution</h3>
+          <p>Every tool runs non-root with read-only rootfs, dropped capabilities, rate limiting, and fail-closed scope checks.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">03</div>
+          <h3>Prove-or-Suppress Gate</h3>
+          <p>Findings are independently replayed with secret redaction and SHA-256 evidence bundles before entering executive reports.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">04</div>
+          <h3>Human-in-the-Loop Control</h3>
+          <p>LOUD scanners and write HTTP methods always pause for explicit out-of-band approval — agents can never self-approve.</p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="landing-footer">
+      <span>Local-first console &bull; Authorized testing only &bull; Loopback bound</span>
+    </footer>
+  </div>
+
+  <!-- Interactive Console Shell -->
+  <div class="shell hidden" id="console-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <button class="brand brand-home-btn" id="brand-home-btn" title="Back to Landing Page">
+        <div class="brand-mark">N</div>
+        <div>
+          <div class="brand-title">NEURO<span>PWN</span></div>
+          <div class="brand-sub">VAPT Console</div>
+        </div>
+      </button>
+
+      <nav class="nav">
+        <button class="nav-btn active" data-tab="launch">
+          <span class="nav-dot"></span> Launch &amp; Live
+        </button>
+        <button class="nav-btn" data-tab="tools">
+          <span class="nav-dot"></span> Quick Scan
+        </button>
+        <button class="nav-btn" data-tab="approvals">
+          <span class="nav-dot"></span> Approvals
+          <span class="badge red hidden" id="nav-approval-count">0</span>
+        </button>
+        <button class="nav-btn" data-tab="findings">
+          <span class="nav-dot"></span> Findings &amp; Leads
+        </button>
+        <button class="nav-btn" data-tab="reports">
+          <span class="nav-dot"></span> Reports
+        </button>
+        <button class="nav-btn" data-tab="scope">
+          <span class="nav-dot"></span> Scope &amp; System
+        </button>
+      </nav>
+
+      <div class="sys-mini" id="sys-mini">
+        <div class="mini-row"><span>Docker</span><span id="mini-docker" class="pill">—</span></div>
+        <div class="mini-row"><span>Ollama</span><span id="mini-ollama" class="pill">—</span></div>
+        <div class="mini-row"><span>RAG</span><span id="mini-rag" class="pill">off</span></div>
+        <div class="mini-row"><span>Run</span><span id="mini-run" class="pill">idle</span></div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Launch &amp; Live Console</h1>
+          <p class="subtitle" id="page-subtitle">Run authorized multi-agent scans locally with human-in-the-loop approvals.</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="status-chip" id="top-scope-chip">scope: —</span>
+          <button class="btn ghost small" id="refresh-all-btn">Refresh</button>
+        </div>
+      </header>
+
+      <!-- Inline Approval Banner -->
+      <div class="alert-banner hidden" id="approval-banner">
+        <div>
+          <strong>Human approval required:</strong>
+          <span id="banner-approval-text">A LOUD or state-changing tool is paused waiting for your decision.</span>
+        </div>
+        <button class="btn danger small" id="banner-open-approvals">Review Approvals</button>
+      </div>
+
+      <!-- TAB 1: Launch & Live -->
+      <section class="tab-panel active" id="tab-launch">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>New Engagement</h2>
+              <span class="pill subtle">RAG default: Disabled</span>
+            </div>
+            <form id="launch-form" class="form">
+              <div class="field-row">
+                <label>Target URL / Host
+                  <input type="text" id="run-target" placeholder="http://172.17.0.4:3000" required>
+                </label>
+                <label>Run Name (reports folder)
+                  <input type="text" id="run-name" placeholder="juice-shop-scan">
+                </label>
+              </div>
+              <label>Kickoff Instruction (optional)
+                <textarea id="run-task" rows="2" placeholder="Run recon, safe web checks, verify reproducible findings, and generate reports."></textarea>
+              </label>
+
+              <div class="field-row">
+                <label>LLM Provider
+                  <select id="run-llm-mode">
+                    <option value="local">Local (Ollama)</option>
+                    <option value="openrouter">OpenRouter</option>
+                    <option value="groq">Groq</option>
+                    <option value="gemini">Google Gemini</option>
+                    <option value="deepseek">DeepSeek</option>
+                    <option value="nvidia">NVIDIA NIM</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="anthropic">Anthropic</option>
+                    <option value="lmstudio">LM Studio</option>
+                    <option value="vllm">vLLM</option>
+                    <option value="mock">Mock (Offline Demo)</option>
+                  </select>
+                </label>
+                <label>Model
+                  <input type="text" id="run-llm-model" placeholder="qwen2.5:7b">
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label>Base URL (optional)
+                  <input type="text" id="run-llm-url" placeholder="http://localhost:11434/v1">
+                </label>
+                <label>API Key (in-memory only, never saved)
+                  <input type="password" id="run-llm-key" placeholder="Leave blank for Ollama / env key">
+                </label>
+              </div>
+
+              <div class="field-row">
+                <label>RAG / CVE Mode
+                  <select id="run-rag-mode">
+                    <option value="disabled" selected>Disabled (no Tailscale needed)</option>
+                    <option value="sqlite">SQLite local cache</option>
+                    <option value="remote">Remote (Tailscale HTTPS)</option>
+                    <option value="local">Local native engine</option>
+                  </select>
+                </label>
+                <label>Max Cycles
+                  <input type="number" id="run-max-cycles" min="1" max="20" value="6">
+                </label>
+              </div>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="run-mock-mcp">
+                Use offline mock MCP tool fixtures (no Docker scan containers)
+              </label>
+
+              <div class="btn-row">
+                <button type="submit" class="btn primary" id="start-run-btn">Start Engagement</button>
+                <button type="button" class="btn ghost" id="stop-run-btn" disabled>Stop Run</button>
+              </div>
+              <div class="form-msg" id="launch-msg"></div>
+            </form>
+          </div>
+
+          <div class="card console-card">
+            <div class="card-head">
+              <h2>Live Activity Stream</h2>
+              <div class="metrics-inline">
+                <span class="pill" id="live-status">idle</span>
+                <span class="pill subtle" id="live-phase">phase: —</span>
+                <span class="pill subtle" id="live-cycle">cycle: 0/0</span>
+              </div>
+            </div>
+            <div class="terminal" id="live-terminal">
+              <div class="term-line dim">Ready. Configure a target in scope and click Start Engagement.</div>
+            </div>
+            <div class="card-foot">
+              <span class="muted" id="live-target-label">No active target</span>
+              <button class="btn ghost tiny" id="clear-console-btn">Clear View</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Recent Runs</h2>
+          </div>
+          <div id="runs-history" class="empty-state">No runs recorded in this UI session yet.</div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Quick Scan -->
+      <section class="tab-panel" id="tab-tools">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>Run Single MCP Tool</h2>
+              <span class="pill subtle">Scope &amp; Approval Enforced</span>
+            </div>
+            <form id="tool-form" class="form">
+              <label>Tool
+                <select id="tool-select"></select>
+              </label>
+              <p class="muted" id="tool-desc"></p>
+              <div id="tool-dynamic-fields"></div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="tool-mock">
+                Run in mock mode (fixtures only)
+              </label>
+              <div class="btn-row">
+                <button type="submit" class="btn primary" id="tool-run-btn">Execute Tool</button>
+              </div>
+              <div class="form-msg" id="tool-msg"></div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Tool Result</h2>
+              <span class="pill" id="tool-result-status">—</span>
+            </div>
+            <pre class="json-view" id="tool-result-view">Select a tool and execute it to inspect the raw contract-validated response.</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Approvals -->
+      <section class="tab-panel" id="tab-approvals">
+        <div class="card">
+          <div class="card-head">
+            <h2>Out-of-Band Human Approvals</h2>
+            <div class="btn-row compact">
+              <label class="checkbox-row inline">
+                <input type="checkbox" id="show-all-approvals"> Show decided &amp; expired
+              </label>
+              <button class="btn ghost small" id="refresh-approvals-btn">Refresh</button>
+            </div>
+          </div>
+          <p class="muted">LOUD scanners (<code>nuclei</code>, <code>nikto</code>, <code>nmap_vuln</code>, <code>sqlmap</code>, <code>dalfox</code>, <code>nmap full_tcp</code>) and write HTTP methods always require explicit human approval here or via <code>scripts/approve.py</code>.</p>
+          <div id="approvals-list" class="empty-state">No pending approvals.</div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Findings & Leads -->
+      <section class="tab-panel" id="tab-findings">
+        <div class="stats-row">
+          <div class="stat-card"><span class="stat-label">Executions</span><span class="stat-val" id="stat-exec">0</span></div>
+          <div class="stat-card"><span class="stat-label">Findings</span><span class="stat-val red" id="stat-findings">0</span></div>
+          <div class="stat-card"><span class="stat-label">Proven</span><span class="stat-val" id="stat-proven">0</span></div>
+          <div class="stat-card"><span class="stat-label">Open Leads</span><span class="stat-val" id="stat-leads">0</span></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Findings</h2></div>
+          <div id="findings-table" class="table-wrap empty-state">No findings persisted in <code>data/findings.db</code> yet.</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Leads</h2></div>
+          <div id="leads-table" class="table-wrap empty-state">No leads recorded yet.</div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Executed Actions</h2></div>
+          <div id="executions-table" class="table-wrap empty-state">No executions recorded yet.</div>
+        </div>
+      </section>
+
+      <!-- TAB 5: Reports -->
+      <section class="tab-panel" id="tab-reports">
+        <div class="reports-layout">
+          <div class="card reports-sidebar">
+            <div class="card-head">
+              <h2>Generated Reports</h2>
+              <button class="btn ghost tiny" id="refresh-reports-btn">Reload</button>
+            </div>
+            <div id="reports-list" class="report-list empty-state">No Markdown reports found yet.</div>
+          </div>
+          <div class="card reports-viewer">
+            <div class="card-head">
+              <h2 id="report-view-title">Select a report</h2>
+              <div class="btn-row compact">
+                <button class="btn ghost tiny" id="report-raw-toggle">Raw Markdown</button>
+                <a class="btn ghost tiny hidden" id="report-download-link" download>Download</a>
+              </div>
+            </div>
+            <div id="report-content" class="md-body empty-state">Choose a report from the list on the left to read it safely.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: Scope & System -->
+      <section class="tab-panel" id="tab-scope">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2>System Status</h2>
+              <button class="btn ghost tiny" id="refresh-system-btn">Check</button>
+            </div>
+            <div id="system-details" class="kv-list">Loading...</div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h2>Active Scope JSON</h2>
+              <span class="pill subtle" id="scope-path-label">—</span>
+            </div>
+            <textarea id="scope-editor" class="code-editor" rows="18" spellcheck="false"></textarea>
+            <div class="btn-row">
+              <button class="btn primary" id="save-scope-btn">Validate &amp; Save Scope</button>
+              <button class="btn ghost" id="reload-scope-btn">Reload</button>
+            </div>
+            <div class="form-msg" id="scope-msg"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

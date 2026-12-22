@@ -19,6 +19,7 @@ from mcp_server.core.models import (
 from mcp_server.core.redaction import redact_obj, redact_text
 
 MAX_ERROR_MESSAGE_CHARS = 500
+MAX_BODY_EXCERPT_CHARS = 20_000
 _NO_EVIDENCE_STATUSES = frozenset(
     {
         Status.DENIED,
@@ -78,7 +79,12 @@ def _sanitize_value(value: Any, max_chars: int, max_items: int) -> tuple[Any, bo
                 truncated = truncated or list_trunc
                 out[key_str] = clean_list
             else:
-                clean_val, val_trunc = _sanitize_value(raw_val, max_chars, max_items)
+                effective_max = (
+                    max(max_chars, MAX_BODY_EXCERPT_CHARS)
+                    if key_str == "body_excerpt" and isinstance(raw_val, (str, bytes))
+                    else max_chars
+                )
+                clean_val, val_trunc = _sanitize_value(raw_val, effective_max, max_items)
                 truncated = truncated or val_trunc
                 out[key_str] = clean_val
         if extra_truncated_items > 0:

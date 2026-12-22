@@ -94,14 +94,19 @@ def _balanced_json_objects(text: str) -> List[str]:
     return objs
 
 
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.S | re.I)
+
+
 def extract_json(text: str) -> Optional[Dict[str, Any]]:
     """Return the first decodable JSON object in `text` (fenced block first), else None."""
     if not text or "{" not in text:
         return None
+    cleaned = _THINK_BLOCK_RE.sub("", text).strip()
+    source = cleaned if "{" in cleaned else text
     candidates: List[str] = []
-    for fence in re.finditer(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S):
+    for fence in re.finditer(r"```(?:json)?\s*(\{.*?\})\s*```", source, re.S):
         candidates.append(fence.group(1))
-    candidates.extend(_balanced_json_objects(text))
+    candidates.extend(_balanced_json_objects(source))
     for cand in candidates:
         try:
             obj = json.loads(cand)
@@ -279,6 +284,11 @@ _PROVIDER_DEFAULTS: Dict[str, Tuple[str, str, Tuple[str, ...]]] = {
     "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini", ("OPENROUTER_API_KEY",)),
     "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", ("GROQ_API_KEY",)),
     "deepseek": ("https://api.deepseek.com/v1", "deepseek-chat", ("DEEPSEEK_API_KEY",)),
+    "nvidia": (
+        "https://integrate.api.nvidia.com/v1",
+        "meta/llama-3.3-70b-instruct",
+        ("NVIDIA_API_KEY",),
+    ),
     "anthropic": ("https://api.anthropic.com/v1", "claude-3-5-sonnet-latest", ("ANTHROPIC_API_KEY",)),
 }
 _LOCAL_MODES = ("local", "brain", "ollama", "lmstudio", "vllm")
@@ -327,7 +337,7 @@ class LLMClient:
         if resolved not in allowed_modes:
             raise LLMError(
                 f"unknown NEUROPWN_LLM_MODE '{resolved}' "
-                f"(expected mock|local|api|openai|gemini|openrouter|groq|deepseek|anthropic)"
+                "(expected mock|local|api|openai|gemini|openrouter|groq|deepseek|nvidia|anthropic)"
             )
         self.provider = resolved
         if resolved == "mock":
@@ -349,9 +359,12 @@ class LLMClient:
             default_url, default_model, env_key = _resolve_api_provider(resolved)
             resolved_key = env_key
 
-        self.base_url = (
+        raw_url = (
             base_url or os.environ.get("NEUROPWN_LLM_BASE_URL") or default_url
         ).rstrip("/")
+        if raw_url.endswith("/chat/completions"):
+            raw_url = raw_url[: -len("/chat/completions")].rstrip("/")
+        self.base_url = raw_url
         self.model = model or os.environ.get("NEUROPWN_LLM_MODEL") or default_model
         explicit_key = (api_key or os.environ.get("NEUROPWN_LLM_API_KEY") or "").strip()
         self.api_key = explicit_key or (resolved_key or "")
@@ -359,7 +372,8 @@ class LLMClient:
             raise LLMError(
                 f"API key required for NEUROPWN_LLM_MODE='{resolved}'. "
                 "Set NEUROPWN_LLM_API_KEY (or OPENAI_API_KEY / GEMINI_API_KEY / "
-                "OPENROUTER_API_KEY / GROQ_API_KEY / DEEPSEEK_API_KEY / ANTHROPIC_API_KEY)."
+                "OPENROUTER_API_KEY / GROQ_API_KEY / DEEPSEEK_API_KEY / "
+                "NVIDIA_API_KEY / ANTHROPIC_API_KEY)."
             )
         if timeout is None:
             raw_timeout = os.environ.get("NEUROPWN_LLM_TIMEOUT", "").strip()
@@ -445,9 +459,12 @@ class LLMClient:
             err_body = ""
             try:
                 err_body = exc.read().decode("utf-8", errors="replace")[:300]
-            except Exception:
-                pass
-            if json_mode and exc.code == 400 and "response_format" in err_body.lower():
+            except (OSError, ValueError):
+                err_body = ""
+            err_low = err_body.lower()
+            if json_mode and exc.code == 400 and (
+                "response_format" in err_low or "json" in err_low
+            ):
                 try:
                     payload = _send(False)
                 except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as exc2:

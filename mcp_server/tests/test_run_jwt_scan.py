@@ -3,7 +3,6 @@ from __future__ import annotations
 import ipaddress
 import json
 import os
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -11,10 +10,9 @@ from typing import Any
 
 import pytest
 
-from mcp_server.core.approval_manager import ApprovalManager
 from mcp_server.core.artifact_manager import ArtifactManager
 from mcp_server.core.audit_logger import AuditLogger
-from mcp_server.core.errors import ErrorCode, PipelineStop
+from mcp_server.core.errors import PipelineStop
 from mcp_server.core.execution_service import ExecutionService
 from mcp_server.core.manifest_loader import load_manifest_file
 from mcp_server.core.manifest_validator import validate_loaded_tools

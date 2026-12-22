@@ -116,7 +116,24 @@ def _finding_section(f: Dict[str, Any]) -> str:
 # generate_reports
 # ---------------------------------------------------------------------------
 
-def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
+def _resolve_output_dir(output_dir: str | Path | None) -> Path:
+    """Resolve optional report subdirectory strictly inside REPORTS_ROOT."""
+    if not output_dir:
+        return REPORTS_ROOT
+    base = REPORTS_ROOT.resolve()
+    raw = str(output_dir).strip()
+    if not raw or "\\" in raw:
+        raise ValueError(f"unsafe report output_dir rejected: {output_dir!r}")
+    candidate_path = Path(raw)
+    if candidate_path.is_absolute() or ".." in candidate_path.parts or ":" in raw:
+        raise ValueError(f"report output_dir must be a relative path under data/reports: {output_dir!r}")
+    resolved = (base / candidate_path).resolve()
+    if not resolved.is_relative_to(base):
+        raise ValueError(f"report output_dir escaped data/reports: {output_dir!r}")
+    return resolved
+
+
+def generate_reports(payload: Dict[str, Any], *, output_dir: str | Path | None = None) -> Dict[str, Any]:
     """Implements the generate_reports tool. `payload` must match
     config/internal_tool_schemas.json's generate_reports.request shape:
     {engagement, proven_findings[], suppressed_findings[]}.
@@ -176,7 +193,17 @@ def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
             archive_findings.append(normalized_f)
     counts["suppressed"] = len(suppressed)
 
-    REPORTS_ROOT.mkdir(parents=True, exist_ok=True)
+    try:
+        target_dir = _resolve_output_dir(output_dir or payload.get("output_dir"))
+    except ValueError as exc:
+        return {
+            "status": "error",
+            "executive_report_path": None,
+            "secondary_archive_path": None,
+            "counts_by_severity": {s: 0 for s in _SEVERITY_ORDER + ["suppressed"]},
+            "errors": [str(exc)],
+        }
+    target_dir.mkdir(parents=True, exist_ok=True)
 
     # ---- Report 1: critical_executive_report.md -----------------------
     exec_lines = [
@@ -208,12 +235,18 @@ def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
         exec_lines.append("\n## 3. Detailed Critical & High Findings\n")
         for f in exec_findings:
             exec_lines.append(_finding_section(f))
-    executive_report_path = REPORTS_ROOT / "critical_executive_report.md"
-    executive_report_path.write_text("\n".join(exec_lines) + "\n", encoding="utf-8")
+    executive_report_path = target_dir / "critical_executive_report.md"
+    executive_report_path.write_text("\n".join(exec_lines) + "\n", encoding="utf-8", newline="\n")
 
     # ---- Report 2: secondary_findings_archive.md -----------------------
     arch_lines = [
         "# NeuroPwn — Secondary Findings Archive",
+        "",
+        "## Engagement Overview",
+        "",
+        f"- Target: `{engagement.get('target')}`",
+        f"- Date: {engagement.get('date', 'N/A')}",
+        f"- Scope: {engagement.get('scope_summary', 'N/A')}",
         "",
         "## 1. Medium, Low & Informational Verified Findings",
         "",
@@ -246,8 +279,8 @@ def generate_reports(payload: Dict[str, Any]) -> Dict[str, Any]:
               s.get("verdict"), s.get("rejection_reason")]
              for s in suppressed],
         ))
-    secondary_archive_path = REPORTS_ROOT / "secondary_findings_archive.md"
-    secondary_archive_path.write_text("\n".join(arch_lines) + "\n", encoding="utf-8")
+    secondary_archive_path = target_dir / "secondary_findings_archive.md"
+    secondary_archive_path.write_text("\n".join(arch_lines) + "\n", encoding="utf-8", newline="\n")
 
     return {
         "status": "success",

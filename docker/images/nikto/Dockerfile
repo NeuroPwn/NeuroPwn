@@ -4,6 +4,7 @@ RUN apk add --no-cache perl perl-net-ssleay perl-io-socket-ssl git ca-certificat
  && update-ca-certificates \
  && git clone --depth 1 --branch 2.5.0 https://github.com/sullo/nikto.git /opt/nikto \
  && rm -rf /opt/nikto/.git \
+ && sed -i 's/\$msg =~ s\/"\/\\\\"\/g;//; s/JSON->new->encode(\$msg)/JSON::PP->new->allow_nonref->encode(\$msg)/; s/\\"msg\\":\\"\$msg\\"/\\"msg\\":\$msg/' /opt/nikto/program/plugins/nikto_report_json.plugin \
  && printf '%s\n' \
 '#!/bin/sh' \
 'skip=0' \

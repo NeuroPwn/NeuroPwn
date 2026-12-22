@@ -19,6 +19,7 @@ from mcp_server.core.errors import ErrorCode, Status
 from mcp_server.core.execution_service import ExecutionService
 from mcp_server.core.models import (
     FALLBACK_MANIFEST_HASH,
+    TOOL_NAME_RE,
     ExecutionResult,
     OpsecLevel,
     Policies,
@@ -241,10 +242,11 @@ def create_mcp_server(
         except Exception:  # noqa: BLE001 - server must never crash on bad call
             logger.exception("Unexpected error in handle_call_tool for '%s'", params.name)
             now_dt = datetime.now(UTC)
+            safe_tool = params.name if TOOL_NAME_RE.match(params.name) else "unknown_tool"
             result = ExecutionResult(
                 execution_id=f"exec-{now_dt.strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex[:8]}",
                 engagement_id="unconfigured",
-                tool=STATUS_TOOL_NAME,
+                tool=safe_tool,
                 status=Status.ERROR,
                 success=False,
                 data=None,

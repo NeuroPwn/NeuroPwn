@@ -14,18 +14,18 @@ import pytest
 from mcp_server.core.approval_manager import ApprovalManager
 from mcp_server.core.artifact_manager import ArtifactManager
 from mcp_server.core.audit_logger import AuditLogger
-from mcp_server.core.errors import ErrorCode, PipelineStop
+from mcp_server.core.errors import PipelineStop
 from mcp_server.core.execution_service import ExecutionService
 from mcp_server.core.manifest_loader import load_manifest_file
 from mcp_server.core.manifest_validator import validate_loaded_tools
 from mcp_server.core.models import ExecutionJob, ExecutorOutput, Policies, load_scope
 from mcp_server.core.registry import Registry
 from mcp_server.core.result_normalizer import ResultNormalizer
+from mcp_server.core.scope_checker import ScopeDecision
 from mcp_server.core.state_store import StateStore
 from mcp_server.core.tool_factory import build_argv, normalize_inputs, resolve_profile
 from mcp_server.integrations import ADAPTERS
 from mcp_server.parsers import PARSERS, ParseContext
-from mcp_server.core.scope_checker import ScopeDecision
 
 TOOL_NAME = "run_nmap_vuln"
 VALID_ARGS: dict[str, Any] = {'target': '127.0.0.1', 'ports': '80,443', 'script_set': 'safe_vuln'}

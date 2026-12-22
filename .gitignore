@@ -5,6 +5,7 @@ __pycache__/
 venv/
 .pytest_cache/
 .ruff_cache/
+*.egg-info/
 
 # Active engagement scope (scope.example.json stays tracked)
 mcp_server/config/scope.json
