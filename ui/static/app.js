@@ -14,6 +14,8 @@
   let pollTimer = null;
   let toolsCatalog = [];
   let providersMeta = {};
+  let ollamaModels = [];
+  let initializedProvider = false;
   let currentReportRaw = "";
   let showRawReport = false;
   let activeReportPath = null;
@@ -106,8 +108,27 @@
 
       const oOk = s.ollama && s.ollama.running;
       const oModels = (s.ollama && s.ollama.models) || [];
+      ollamaModels = oModels;
       $("mini-ollama").textContent = oOk ? `${oModels.length} model(s)` : "off";
       $("mini-ollama").className = "pill " + (oOk ? "ok" : "warn");
+      if (!initializedProvider) {
+        initializedProvider = true;
+        const defMode = (s.default_llm_mode || "").toLowerCase();
+        if (defMode && providersMeta[defMode] && (s.configured_api_providers || []).includes(defMode)) {
+          $("run-llm-mode").value = defMode;
+          $("run-llm-url").value = providersMeta[defMode].base_url;
+          $("run-llm-model").value = providersMeta[defMode].default_model;
+        }
+      }
+      const modeVal = $("run-llm-mode").value;
+      if ((modeVal === "local" || modeVal === "ollama") && oModels.length) {
+        if (!$("run-llm-model").value.trim()) {
+          $("run-llm-model").value = oModels[0];
+        }
+        if (!$("run-llm-url").value.trim()) {
+          $("run-llm-url").value = "http://localhost:11434/v1";
+        }
+      }
 
       // Mirror runtime status on the landing page
       if ($("land-docker-val")) {
@@ -167,7 +188,7 @@
     const mode = $("run-llm-mode").value;
     if (mode === "local" || mode === "ollama") {
       $("run-llm-url").value = "http://localhost:11434/v1";
-      $("run-llm-model").value = "qwen2.5:7b";
+      $("run-llm-model").value = ollamaModels[0] || "qwen2.5:7b";
     } else if (mode === "lmstudio") {
       $("run-llm-url").value = "http://localhost:1234/v1";
       $("run-llm-model").value = "";
@@ -271,9 +292,20 @@
         } else if (t === "approval_required") {
           appendLine("warn", `!! HUMAN APPROVAL REQUIRED: ${ev.approval_id} (${ev.tool}) — open Approvals tab`, ev.ts);
           loadStatus();
+        } else if (t === "approval_wait") {
+          appendLine("warn", `[approval] ${ev.message}`, ev.ts);
+          loadStatus();
+        } else if (t === "approval_resolved") {
+          const c = ev.state === "approved" ? "ok" : "warn";
+          appendLine(c, `[approval] ${ev.message}`, ev.ts);
+          loadStatus();
         } else if (t === "agent_done") appendLine(ev.status === "success" ? "ok" : "warn", `[${ev.agent}] done (${ev.status}): ${ev.summary}`, ev.ts);
         else if (t === "run_complete") {
           appendLine("cycle", `=== Run finished: status=${ev.status}, phase=${ev.phase}, cycles=${ev.cycles} ===`, ev.ts);
+          const finalSummary = snap.result && snap.result.operator_final && snap.result.operator_final.summary;
+          if (ev.status !== "complete" && (finalSummary || snap.error)) {
+            appendLine("err", `Reason: ${finalSummary || snap.error}`, ev.ts);
+          }
           loadHistory(); loadReports(); loadFindings(); loadStatus();
         } else if (t === "error") appendLine("err", `ERROR: ${ev.message}`, ev.ts);
         else if (ev.message && !ev.message.startsWith("[")) appendLine("dim", ev.message, ev.ts);

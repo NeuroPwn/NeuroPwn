@@ -703,6 +703,7 @@ class Orchestrator:
         self.event_callback = event_callback
         self.stop_event = stop_event
         self.report_output_dir = report_output_dir
+        self._last_approval_calls: Dict[str, Tuple[str, Dict[str, Any]]] = {}
         self.gateway = ToolGateway(self.memory, self.leads, self,
                                    external_handler=external_handler,
                                    cve_db_path=cve_db_path)
@@ -876,6 +877,11 @@ class Orchestrator:
                     pending_approvals[call_sig] = str(result.get("approval_id") or "")
                     if result.get("approval_id"):
                         last_approval_id = str(result["approval_id"])
+                        call_args = obj.get("arguments")
+                        self._last_approval_calls[last_approval_id] = (
+                            obj["tool"],
+                            dict(call_args) if isinstance(call_args, dict) else {},
+                        )
                         self._log(f"[{spec.name}]   !! human approval required: {last_approval_id}")
                         self._emit(
                             "approval_required",
@@ -934,7 +940,7 @@ class Orchestrator:
             except (LLMOutputError, LLMConnectionError, LLMError) as exc:
                 envelope = self._blocked(spec, f"forced final turn failed: {exc}")
 
-        if (isinstance(envelope, dict) and envelope.get("status") == "blocked"
+        if (isinstance(envelope, dict) and envelope.get("status") in ("blocked", "partial")
                 and last_approval_id and not envelope.get("approval_id")):
             envelope = {**envelope, "approval_id": last_approval_id}
 
@@ -1155,14 +1161,39 @@ class Orchestrator:
             for k, v in delegation["context"].items():
                 if k != "approve":
                     ctx.setdefault(k, v)
-        envelope = self.run_agent(spec, str(delegation.get("task") or ""), ctx)
-        if envelope.get("status") == "blocked" and self._wants_approval(envelope):
+        base_task = str(delegation.get("task") or "")
+        envelope = self.run_agent(spec, base_task, ctx)
+        seen_approval_ids: set[str] = set()
+        max_approval_retries = 5
+        for _ in range(max_approval_retries):
+            if (envelope.get("status") not in ("blocked", "partial")
+                    or not self._wants_approval(envelope)):
+                break
             approval_id = self._extract_approval_id(envelope)
-            if self._request_approval(name, delegation, approval_id):
-                # A human approved the pending approval_id out-of-band (e.g. via
-                # scripts/approve.py). Re-run the exact same delegation once —
-                # without passing any approve flag anywhere (CONTRACTS.md section 4).
-                envelope = self.run_agent(spec, str(delegation.get("task") or ""), ctx)
+            if approval_id and approval_id in seen_approval_ids:
+                break
+            if not self._request_approval(name, delegation, approval_id):
+                # Do not loop or re-run when denied, cancelled, or timed out.
+                break
+            if approval_id:
+                seen_approval_ids.add(approval_id)
+            cleared_call = (
+                self._last_approval_calls.pop(approval_id, None)
+                if approval_id else None
+            )
+            if cleared_call is not None:
+                c_tool, c_args = cleared_call
+                rerun_task = (
+                    f"{base_task}\n\n"
+                    f"Note: the human gate for {approval_id} is now cleared. "
+                    f"Re-issue this exact tool call first with identical arguments: "
+                    f"tool={c_tool} arguments={json.dumps(c_args, ensure_ascii=False)}"
+                )
+            else:
+                rerun_task = base_task
+            # Re-run the delegation without passing any approve flag anywhere
+            # (CONTRACTS.md section 4).
+            envelope = self.run_agent(spec, rerun_task, ctx)
         return envelope
 
     @classmethod

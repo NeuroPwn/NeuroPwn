@@ -38,7 +38,7 @@ from mcp_server.core.models import (
     load_scope_file,
     parse_scope_dict,
 )
-from mcp_server.core.state_store import StateStore
+from mcp_server.core.state_store import StateStore, default_utc_clock, parse_utc_iso
 
 _load_dotenv()
 
@@ -173,11 +173,141 @@ class RunManager:
                 self._state["phase"] = ev.get("phase", self._state["phase"])
             elif etype == "approval_required":
                 self._state["pending_approval_id"] = ev.get("approval_id")
+            elif etype == "approval_resolved":
+                if self._state.get("pending_approval_id") == ev.get("approval_id"):
+                    self._state["pending_approval_id"] = None
             elif etype == "tool_result" and ev.get("status") != "approval_required":
                 if self._state.get("pending_approval_id") and ev.get("status") in ("success", "denied"):
                     self._state["pending_approval_id"] = None
             elif etype == "run_complete":
                 self._state["phase"] = ev.get("phase", self._state["phase"])
+
+    def _wait_for_human_approval(
+        self,
+        agent_name: str,
+        delegation: dict[str, Any],
+        approval_id: str | None = None,
+        *,
+        poll_interval_s: float = 1.0,
+        timeout_s: float | None = None,
+    ) -> bool:
+        """Pause and poll state.db for an explicit out-of-band human decision.
+
+        Never auto-approves: returns True only if a human approves this exact
+        approval_id via the Approvals tab or scripts/approve.py before timeout.
+        """
+        if not approval_id:
+            return False
+        if timeout_s is None:
+            raw_wait = os.getenv("NEUROPWN_UI_APPROVAL_WAIT_S", "").strip()
+            try:
+                timeout_s = max(1.0, float(raw_wait)) if raw_wait else 300.0
+            except ValueError:
+                timeout_s = 300.0
+
+        def _now_iso() -> str:
+            return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+        deadline = time.monotonic() + timeout_s
+        self._on_event({
+            "ts": _now_iso(),
+            "type": "approval_wait",
+            "agent": agent_name,
+            "approval_id": approval_id,
+            "timeout_s": int(timeout_s),
+            "message": (
+                f"Waiting up to {int(timeout_s)}s for your decision on {approval_id} "
+                f"({agent_name}) — open Approvals tab to Approve or Deny."
+            ),
+        })
+
+        while True:
+            if self._stop_event.is_set():
+                self._on_event({
+                    "ts": _now_iso(),
+                    "type": "approval_resolved",
+                    "approval_id": approval_id,
+                    "state": "cancelled",
+                    "message": f"Run cancelled while waiting for {approval_id}.",
+                })
+                return False
+            try:
+                mgr, store = _build_approval_manager()
+                try:
+                    row = mgr.show(approval_id)
+                finally:
+                    store.close()
+            except Exception as exc:
+                self._on_event({
+                    "ts": _now_iso(),
+                    "type": "approval_resolved",
+                    "approval_id": approval_id,
+                    "state": "error",
+                    "message": f"Failed checking approval state for {approval_id}: {exc}",
+                })
+                return False
+
+            if row is None:
+                self._on_event({
+                    "ts": _now_iso(),
+                    "type": "approval_resolved",
+                    "approval_id": approval_id,
+                    "state": "missing",
+                    "message": f"Approval {approval_id} not found in state.db.",
+                })
+                return False
+
+            state = str(row.get("state") or "")
+            if state == "approved":
+                self._on_event({
+                    "ts": _now_iso(),
+                    "type": "approval_resolved",
+                    "approval_id": approval_id,
+                    "state": "approved",
+                    "message": (
+                        f"Approval {approval_id} granted by "
+                        f"{row.get('decided_by') or 'human'} — re-running {agent_name}."
+                    ),
+                })
+                return True
+            if state in ("denied", "expired", "consumed"):
+                self._on_event({
+                    "ts": _now_iso(),
+                    "type": "approval_resolved",
+                    "approval_id": approval_id,
+                    "state": state,
+                    "message": f"Approval {approval_id} is {state} — continuing without execution.",
+                })
+                return False
+            try:
+                if row.get("expires_at") and parse_utc_iso(str(row["expires_at"])) <= default_utc_clock():
+                    self._on_event({
+                        "ts": _now_iso(),
+                        "type": "approval_resolved",
+                        "approval_id": approval_id,
+                        "state": "expired",
+                        "message": f"Approval {approval_id} expired while waiting.",
+                    })
+                    return False
+            except Exception:
+                pass
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            self._stop_event.wait(min(poll_interval_s, remaining))
+
+        self._on_event({
+            "ts": _now_iso(),
+            "type": "approval_resolved",
+            "approval_id": approval_id,
+            "state": "timeout",
+            "message": (
+                f"Timed out after {int(timeout_s)}s waiting for {approval_id} "
+                "— approve it in the Approvals tab before retrying."
+            ),
+        })
+        return False
 
     def start(self, req: "StartRunRequest") -> dict[str, Any]:
         with self._lock:
@@ -257,7 +387,7 @@ class RunManager:
                         state,
                         memory=memory,
                         leads=leads,
-                        approval_callback=None,
+                        approval_callback=self._wait_for_human_approval,
                         max_cycles=req.max_cycles,
                         verbose=False,
                         rag_mode=req.rag_mode,

@@ -193,3 +193,180 @@ def test_result_normalizer_preserves_body_excerpt_up_to_20k() -> None:
     assert len(clean["other"]) == 300
     assert trunc is True
 
+
+def test_execute_delegation_handles_multiple_sequential_approvals(tmp_path: Path) -> None:
+    import json
+
+    from core.agent_loader import AgentLoader
+    from core.orchestrator import GlobalState, LeadBoardBridge, MemoryBridge, Orchestrator
+
+    class _Brain:
+        mode = "mock"
+        transport = None
+
+        def __init__(self, turns: list) -> None:
+            self.turns = list(turns)
+            self.payloads: list[str] = []
+
+        def generate_agent_turn(self, schema, system_prompt, messages, **kwargs):  # type: ignore[no-untyped-def]
+            self.payloads.append(messages[0]["content"])
+            return self.turns.pop(0)
+
+    seen_approvals: list[tuple[str, str | None]] = []
+
+    def _approve_cb(agent_name: str, delegation: dict, approval_id: str | None = None) -> bool:
+        seen_approvals.append((agent_name, approval_id))
+        return True
+
+    responses = [
+        {"status": "approval_required", "approval_id": "appr-11111111"},
+        {"status": "success", "data": {}},
+        {"status": "approval_required", "approval_id": "appr-22222222"},
+        {"status": "success", "data": {}},
+    ]
+    calls: list[tuple[str, dict]] = []
+
+    def _handler(tool_name: str, args: dict) -> dict:
+        calls.append((tool_name, args))
+        return responses.pop(0)
+
+    target = "http://127.0.0.1:8000"
+    nuclei_args = {"target": target, "severity": ["high"]}
+    nikto_args = {"url": target, "timeout_s": 10}
+    brain = _Brain([
+        ("tool_call", {"tool": "query_findings_db", "arguments": {"target": target}}),
+        ("tool_call", {"tool": "run_nuclei", "arguments": nuclei_args}),
+        ("final_answer", {"status": "blocked", "summary": "wait nuclei", "errors": ["appr-11111111"]}),
+        ("tool_call", {"tool": "query_findings_db", "arguments": {"target": target}}),
+        ("tool_call", {"tool": "run_nuclei", "arguments": nuclei_args}),
+        ("tool_call", {"tool": "run_nikto", "arguments": nikto_args}),
+        ("final_answer", {"status": "blocked", "summary": "wait nikto", "errors": ["appr-22222222"]}),
+        ("tool_call", {"tool": "query_findings_db", "arguments": {"target": target}}),
+        ("tool_call", {"tool": "run_nikto", "arguments": nikto_args}),
+        ("final_answer", {"status": "success", "summary": "all scans done", "errors": []}),
+    ])
+    db_path = tmp_path / "findings.db"
+    orch = Orchestrator(
+        AgentLoader(ROOT / "agents"),
+        brain,  # type: ignore[arg-type]
+        GlobalState(target, {"engagement": "lab", "in_scope": ["127.0.0.1"], "out_of_scope": []}),
+        memory=MemoryBridge(db_path),
+        leads=LeadBoardBridge(db_path),
+        external_handler=_handler,
+        approval_callback=_approve_cb,
+    )
+    env = orch._execute_delegation({"target_agent": "vuln_scanner_agent", "task": "scan target"})
+    assert env["status"] == "success"
+    assert seen_approvals == [
+        ("vuln_scanner_agent", "appr-11111111"),
+        ("vuln_scanner_agent", "appr-22222222"),
+    ]
+    assert len(calls) == 4
+    assert "run_nuclei" in brain.payloads[3] and "appr-11111111" in brain.payloads[3]
+    assert "run_nikto" in brain.payloads[7] and "appr-22222222" in brain.payloads[7]
+    assert all("approve" not in p.lower() for p in brain.payloads)
+    assert all("approve" not in json.dumps(c).lower() for c in calls)
+
+
+def test_execute_delegation_does_not_loop_on_same_approval_id(tmp_path: Path) -> None:
+    from core.agent_loader import AgentLoader
+    from core.orchestrator import GlobalState, LeadBoardBridge, MemoryBridge, Orchestrator
+
+    class _Brain:
+        mode = "mock"
+        transport = None
+
+        def __init__(self, turns: list) -> None:
+            self.turns = list(turns)
+
+        def generate_agent_turn(self, schema, system_prompt, messages, **kwargs):  # type: ignore[no-untyped-def]
+            return self.turns.pop(0)
+
+    seen: list[str | None] = []
+
+    def _approve_cb(agent_name: str, delegation: dict, approval_id: str | None = None) -> bool:
+        seen.append(approval_id)
+        return True
+
+    def _handler(tool_name: str, args: dict) -> dict:
+        return {"status": "approval_required", "approval_id": "appr-same0001"}
+
+    target = "http://127.0.0.1:8000"
+    brain = _Brain([
+        ("tool_call", {"tool": "query_findings_db", "arguments": {"target": target}}),
+        ("tool_call", {"tool": "run_nuclei", "arguments": {"target": target}}),
+        ("final_answer", {"status": "blocked", "summary": "still blocked", "errors": ["appr-same0001"]}),
+        ("tool_call", {"tool": "query_findings_db", "arguments": {"target": target}}),
+        ("tool_call", {"tool": "run_nuclei", "arguments": {"target": target}}),
+        ("final_answer", {"status": "blocked", "summary": "still blocked", "errors": ["appr-same0001"]}),
+    ])
+    db_path = tmp_path / "findings.db"
+    orch = Orchestrator(
+        AgentLoader(ROOT / "agents"),
+        brain,  # type: ignore[arg-type]
+        GlobalState(target, {"engagement": "lab", "in_scope": ["127.0.0.1"], "out_of_scope": []}),
+        memory=MemoryBridge(db_path),
+        leads=LeadBoardBridge(db_path),
+        external_handler=_handler,
+        approval_callback=_approve_cb,
+    )
+    env = orch._execute_delegation({"target_agent": "vuln_scanner_agent", "task": "scan target"})
+    assert env["status"] == "blocked"
+    assert seen == ["appr-same0001"]
+
+
+def test_execute_delegation_waits_for_partial_status_with_approval_id(tmp_path: Path) -> None:
+    from core.agent_loader import AgentLoader
+    from core.orchestrator import GlobalState, LeadBoardBridge, MemoryBridge, Orchestrator
+
+    class _Brain:
+        mode = "mock"
+        transport = None
+
+        def __init__(self, turns: list) -> None:
+            self.turns = list(turns)
+
+        def generate_agent_turn(self, schema, system_prompt, messages, **kwargs):  # type: ignore[no-untyped-def]
+            return self.turns.pop(0)
+
+    seen: list[str | None] = []
+
+    def _approve_cb(agent_name: str, delegation: dict, approval_id: str | None = None) -> bool:
+        seen.append(approval_id)
+        return True
+
+    responses = [
+        {"status": "tool_failed", "errors": ["boom"]},
+        {"status": "approval_required", "approval_id": "appr-part0001"},
+        {"status": "success", "data": {}},
+    ]
+
+    def _handler(tool_name: str, args: dict) -> dict:
+        return responses.pop(0)
+
+    target = "http://127.0.0.1:8000"
+    brain = _Brain([
+        ("tool_call", {"tool": "query_findings_db", "arguments": {"target": target}}),
+        ("tool_call", {"tool": "run_nuclei", "arguments": {"target": target}}),
+        ("tool_call", {"tool": "run_nikto", "arguments": {"url": target}}),
+        ("final_answer", {"status": "partial", "summary": "nuclei failed, nikto waiting", "errors": ["appr-part0001"]}),
+        ("tool_call", {"tool": "query_findings_db", "arguments": {"target": target}}),
+        ("tool_call", {"tool": "run_nikto", "arguments": {"url": target}}),
+        ("final_answer", {"status": "success", "summary": "nikto complete", "errors": []}),
+    ])
+    db_path = tmp_path / "findings.db"
+    orch = Orchestrator(
+        AgentLoader(ROOT / "agents"),
+        brain,  # type: ignore[arg-type]
+        GlobalState(target, {"engagement": "lab", "in_scope": ["127.0.0.1"], "out_of_scope": []}),
+        memory=MemoryBridge(db_path),
+        leads=LeadBoardBridge(db_path),
+        external_handler=_handler,
+        approval_callback=_approve_cb,
+    )
+    env = orch._execute_delegation({"target_agent": "vuln_scanner_agent", "task": "scan target"})
+    assert env["status"] == "success"
+    assert seen == ["appr-part0001"]
+
+
+

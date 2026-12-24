@@ -76,3 +76,67 @@ def test_ui_mock_run_rejects_out_of_scope_target() -> None:
     )
     assert r.status_code == 400
     assert "Scope check failed" in r.json()["detail"]
+
+
+def test_ui_approval_wait_polls_out_of_band_decision(monkeypatch) -> None:
+    import threading
+    import time
+
+    from ui import server as ui_server
+
+    state_box = {"state": "pending"}
+
+    class FakeMgr:
+        def show(self, approval_id: str) -> dict | None:
+            return {
+                "approval_id": approval_id,
+                "state": state_box["state"],
+                "decided_by": "ui-operator",
+                "expires_at": "2099-01-01T00:00:00Z",
+            }
+
+    class FakeStore:
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(ui_server, "_build_approval_manager", lambda: (FakeMgr(), FakeStore()))
+
+    # 1. Timeout returns False without auto-approving.
+    rm_timeout = ui_server.RunManager()
+    assert rm_timeout._wait_for_human_approval(
+        "web_pentest_agent", {}, "appr-test0001", poll_interval_s=0.02, timeout_s=0.06
+    ) is False
+    assert any(e.get("state") == "timeout" for e in rm_timeout._events)
+
+    # 2. Explicit out-of-band deny returns False immediately.
+    rm_deny = ui_server.RunManager()
+    state_box["state"] = "denied"
+    assert rm_deny._wait_for_human_approval(
+        "web_pentest_agent", {}, "appr-test0002", poll_interval_s=0.02, timeout_s=1.0
+    ) is False
+    assert any(e.get("state") == "denied" for e in rm_deny._events)
+
+    # 3. Stop event cancels wait immediately.
+    rm_stop = ui_server.RunManager()
+    state_box["state"] = "pending"
+    rm_stop._stop_event.set()
+    assert rm_stop._wait_for_human_approval(
+        "web_pentest_agent", {}, "appr-test0003", poll_interval_s=0.02, timeout_s=5.0
+    ) is False
+    assert any(e.get("state") == "cancelled" for e in rm_stop._events)
+
+    # 4. Out-of-band approval flips pending -> approved and resumes with True.
+    rm_ok = ui_server.RunManager()
+    state_box["state"] = "pending"
+
+    def _approve_later() -> None:
+        time.sleep(0.05)
+        state_box["state"] = "approved"
+
+    t = threading.Thread(target=_approve_later, daemon=True)
+    t.start()
+    assert rm_ok._wait_for_human_approval(
+        "web_pentest_agent", {}, "appr-test0004", poll_interval_s=0.02, timeout_s=2.0
+    ) is True
+    t.join(timeout=1.0)
+    assert any(e.get("state") == "approved" for e in rm_ok._events)

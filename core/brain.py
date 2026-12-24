@@ -278,11 +278,15 @@ _PROVIDER_DEFAULTS: Dict[str, Tuple[str, str, Tuple[str, ...]]] = {
     "openai": ("https://api.openai.com/v1", "gpt-4o-mini", ("OPENAI_API_KEY",)),
     "gemini": (
         "https://generativelanguage.googleapis.com/v1beta/openai",
-        "gemini-2.5-flash",
+        "gemini-3.5-flash-lite",
         ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
     ),
-    "openrouter": ("https://openrouter.ai/api/v1", "openai/gpt-4o-mini", ("OPENROUTER_API_KEY",)),
-    "groq": ("https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", ("GROQ_API_KEY",)),
+    "openrouter": (
+        "https://openrouter.ai/api/v1",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        ("OPENROUTER_API_KEY",),
+    ),
+    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", ("GROQ_API_KEY",)),
     "deepseek": ("https://api.deepseek.com/v1", "deepseek-chat", ("DEEPSEEK_API_KEY",)),
     "nvidia": (
         "https://integrate.api.nvidia.com/v1",
