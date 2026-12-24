@@ -603,11 +603,10 @@ class ToolGateway:
                 },
             }
         call = {"tool": "cve_rag_search", "arguments": dict(args)}
-        rag_mode = os.environ.get("RAG_MODE", "").strip().lower()
         if rag_mode == "remote":
             try:
                 from memory.rag import remote_client  # type: ignore
-                return remote_client.execute_tool_call(call, db_path=None)
+                return remote_client.remote_search(call)
             except Exception as exc:
                 return self._error(f"remote cve_rag_search unavailable: {exc}")
         if rag_mode == "local" or (not rag_mode and os.environ.get("NEUROPWN_RAG_CONFIG")):

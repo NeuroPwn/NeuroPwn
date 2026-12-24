@@ -119,6 +119,10 @@
           $("run-llm-url").value = providersMeta[defMode].base_url;
           $("run-llm-model").value = providersMeta[defMode].default_model;
         }
+        const defRag = (s.default_rag_mode || "").toLowerCase();
+        if (defRag && $("run-rag-mode").querySelector(`option[value="${defRag}"]`)) {
+          $("run-rag-mode").value = defRag;
+        }
       }
       const modeVal = $("run-llm-mode").value;
       if ((modeVal === "local" || modeVal === "ollama") && oModels.length) {

@@ -369,4 +369,40 @@ def test_execute_delegation_waits_for_partial_status_with_approval_id(tmp_path: 
     assert seen == ["appr-part0001"]
 
 
+def test_orchestrator_rag_mode_remote_overrides_env_disabled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from core.agent_loader import AgentLoader
+    from core.orchestrator import GlobalState, LeadBoardBridge, MemoryBridge, Orchestrator
+    from memory.rag import remote_client
+
+    monkeypatch.setenv("RAG_MODE", "disabled")
+    captured: list[dict] = []
+
+    def _fake_remote_search(call: dict) -> dict:
+        captured.append(call)
+        return {
+            "tool": "cve_rag_search",
+            "status": "no_data",
+            "result": {"vulnerabilities": [], "exploits": []},
+            "meta": {"result_limit": 20, "total_vulnerabilities": 0, "total_exploits": 0},
+        }
+
+    monkeypatch.setattr(remote_client, "remote_search", _fake_remote_search)
+    db_path = tmp_path / "findings.db"
+    orch = Orchestrator(
+        AgentLoader(ROOT / "agents"),
+        object(),  # type: ignore[arg-type]
+        GlobalState("http://127.0.0.1:3000", {"engagement": "lab", "in_scope": ["127.0.0.1"]}),
+        memory=MemoryBridge(db_path),
+        leads=LeadBoardBridge(db_path),
+        rag_mode="remote",
+    )
+    res = orch.gateway._cve_rag_search({"technology": "log4j", "query": "CVE-2021-44228"})
+    assert res["status"] == "no_data"
+    assert len(captured) == 1
+    assert captured[0]["tool"] == "cve_rag_search"
+
+
+
 

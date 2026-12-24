@@ -283,7 +283,7 @@ _PROVIDER_DEFAULTS: Dict[str, Tuple[str, str, Tuple[str, ...]]] = {
     ),
     "openrouter": (
         "https://openrouter.ai/api/v1",
-        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "z-ai/glm-5.3",
         ("OPENROUTER_API_KEY",),
     ),
     "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", ("GROQ_API_KEY",)),
@@ -440,6 +440,11 @@ class LLMClient:
                 "temperature": temperature,
                 "messages": [{"role": "system", "content": system_prompt}] + messages,
             }
+            raw_max_tokens = os.environ.get("NEUROPWN_LLM_MAX_TOKENS", "").strip()
+            if raw_max_tokens.isdigit() and int(raw_max_tokens) > 0:
+                body["max_tokens"] = int(raw_max_tokens)
+            elif "openrouter.ai" in self.base_url.lower():
+                body["max_tokens"] = 4096
             if use_json_format:
                 body["response_format"] = {"type": "json_object"}
             headers = {
